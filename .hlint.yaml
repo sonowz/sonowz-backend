@@ -3301,3 +3301,64 @@
     lhs: "(,) a <$> f a"
     note: "Use `traverseToSnd` from `Relude.Extra.Tuple`"
     rhs: traverseToSnd f a
+
+# ==============================================================================
+# sonowz-backend conventions (NOT Relude conventions)
+# Added from draft.md — rules that can always be asserted by HLint.
+# ==============================================================================
+
+# Draft #2: Use OverloadedRecordDot instead of NamedFieldPuns / RecordWildCards.
+# Draft #14: Keep StrictData enabled; annotate lazy fields with '~'.
+# Draft #16: Use explicit Proxy a instead of AllowAmbiguousTypes.
+- extensions:
+  - name: NamedFieldPuns
+    within: []
+    message: "sonowz-backend convention: do not use NamedFieldPuns; use OverloadedRecordDot."
+  - name: RecordWildCards
+    within: []
+    message: "sonowz-backend convention: do not use RecordWildCards; use OverloadedRecordDot."
+  - name: NoStrictData
+    within: []
+    message: "sonowz-backend convention: do not use NoStrictData; mark lazy fields with '~'."
+  - name: AllowAmbiguousTypes
+    within: []
+    message: "sonowz-backend convention: do not use AllowAmbiguousTypes; use explicit Proxy a."
+
+# Draft #3 (always-assertable part): Enforce ImportQualifiedPost globally.
+- modules:
+  - name: '**'
+    qualifiedStyle: post
+
+# Draft #4 (always-assertable part): Do not use curry / uncurry for point-free style.
+# Draft #5: Prefer 'pure' over 'return'.
+- functions:
+  - name: [curry, uncurry]
+    within: []
+    message: "sonowz-backend convention: do not use curry or uncurry."
+  - name: return
+    within: []
+    message: "sonowz-backend convention: use 'pure' instead of 'return'."
+
+# Draft #6: Use LambdaCase whenever possible.
+- error:
+    name: "Use lambda-case"
+
+# Draft #8: Do not use chained if-then-else-if; use guards for more than 2 cases.
+- error:
+    name: "Avoid 'else if'"
+    lhs: "if a then b else if c then d else e"
+    rhs: "case () of _ | a -> b | c -> d | otherwise -> e"
+    note: "sonowz-backend convention: do not use if-then-else-if; use guards for more than 2 cases."
+
+# Draft #13: Use '(<<$>>)' instead of 'fmap . fmap' for nested functors.
+# (Extends Relude's hint above to error severity and point-free forms.)
+- error:
+    name: "Use '(<<$>>)'"
+    lhs: "fmap (fmap f) x"
+    rhs: "f <<$>> x"
+    note: "sonowz-backend convention: use '(<<$>>)' instead of 'fmap . fmap' / 'fmap (fmap f)'."
+- error:
+    name: "Use '(<<$>>)'"
+    lhs: "(fmap . fmap) f"
+    rhs: "(f <<$>>)"
+    note: "sonowz-backend convention: use '(<<$>>)' instead of 'fmap . fmap'."

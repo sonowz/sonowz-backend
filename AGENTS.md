@@ -65,14 +65,14 @@ Dependency graph: all packages depend on `sonowz-core`. Additionally:
 - **Language version:** `GHC2024` (all packages)
 - **Default extensions** (in every `package.yaml`): `ApplicativeDo`, `DefaultSignatures`,
   `DeriveAnyClass`, `DerivingVia`, `DuplicateRecordFields`, `FunctionalDependencies`,
-  `MonadComprehensions`, `NoImplicitPrelude`, `OverloadedLists`, `OverloadedStrings`,
-  `ParallelListComp`, `PartialTypeSignatures`, `RecordWildCards`, `StrictData`,
+  `MonadComprehensions`, `NoFieldSelectors`, `NoImplicitPrelude`, `OverloadedLists`,
+  `OverloadedRecordDot`, `OverloadedStrings`,
+  `ParallelListComp`, `PartialTypeSignatures`, `StrictData`,
   `TypeFamilies`, `ViewPatterns`
 - **Per-file pragmas** -- only add when needed beyond defaults:
   - `{-# LANGUAGE TemplateHaskell #-}` -- for `makeSem` (Polysemy) and `makeAdaptorAndInstance` (Opaleye)
   - `{-# LANGUAGE Arrows #-}` -- for Opaleye query arrow notation
   - `{-# LANGUAGE QuasiQuotes #-}` -- for URI literals
-  - `{-# LANGUAGE NoStrictData #-}` -- in DB `Types.hs` files for lazy Opaleye polymorphic records
 
 ### GHC Options (all packages)
 
@@ -96,12 +96,11 @@ Use `pass` instead of `pure ()` (Relude convention, enforced by HLint).
 
 - **Post-qualified imports** (modern syntax):
   ```haskell
-  import Data.Text qualified as T
-  import Control.Exception.Safe qualified as E
+  import Data.Text qualified as Text
+  import Control.Exception.Safe qualified as Exception
   import Relude.Unsafe qualified as Unsafe
   ```
 - **Import ordering:** external libraries first, then `Sonowz.Core.*`, then package prelude, then local modules.
-- Prefer selective imports over blanket opens of large modules.
 
 ### CLI Arguments & Configuration (OptEnvConf)
 
@@ -110,7 +109,7 @@ Use `pass` instead of `pure ()` (Relude convention, enforced by HLint).
 - CLI parsers use `p` prefix (`pEnv :: Parser Env`, `pConfig`, `pWarpPort`, `pPGSConnectInfo`).
 - Set standard log level in `Main.hs` immediately after parsing configuration:
   ```haskell
-  setStdLogActionLevel (if debug env then Debug else Info)
+  setStdLogActionLevel (if env.debug then Debug else Info)
   ```
 
 ### Naming Conventions
@@ -136,27 +135,16 @@ Use `pass` instead of `pure ()` (Relude convention, enforced by HLint).
   ```
 - `Members '[Effect1, Effect2] r =>` syntax for effect constraints.
 
-### Records
-
-- **`RecordWildCards`** is the primary style for construction and pattern matching:
-  ```haskell
-  return StdMessage {..}
-  runApp Env {..} = ...
-  ```
-- `DuplicateRecordFields` is enabled; multiple types share field names like `uid`, `key`, `value`.
-- `OverloadedRecordDot` is NOT used. Access fields via traditional accessor functions.
-
 ### Deriving
 
 Use explicit deriving strategies:
 ```haskell
 newtype Uid = Uid Int
-  deriving (Eq, Show, Read)
-  deriving newtype (ToField, FromField)
-  deriving (Num, ToJSON, FromJSON) via Int
+  deriving stock (Eq, Show, Read)
+  deriving (Num, ToField, FromField, ToJSON, FromJSON) via Int
 
 newtype DatabaseException = DatabaseException Text
-  deriving (Show)
+  deriving stock (Show)
   deriving anyclass (Exception)
 ```
 Standalone deriving for orphan-adjacent instances:
@@ -189,7 +177,7 @@ deriving via Int instance DefaultFromField SqlInt4 Uid
 - Exception types are newtypes deriving `Exception`:
   ```haskell
   newtype ParseException = ParseException Text
-    deriving (Show) deriving anyclass (Exception)
+    deriving stock (Show) deriving anyclass (Exception)
   ```
 - Use combinators from `Sonowz.Core.Error.Effect`: `runErrorAsLogging`, `mapErrorAs500`,
   `unsafeErrorToIO`, `catchAnyException`, `foreverCatch`
@@ -202,10 +190,43 @@ deriving via Int instance DefaultFromField SqlInt4 Uid
   ```haskell
   data KVS c1 c2 c3 = KVS { uid :: c1, key :: c2, value :: c3 }
   ```
-- Use `{-# LANGUAGE NoStrictData #-}` in DB `Types.hs` for lazy fields.
+- Use `~` in DB `Types.hs` for lazy fields.
 - Queries use arrow notation (`proc ... -> do ... returnA -< ...`).
 - TH: `makeAdaptorAndInstance` for Opaleye/Profunctor instances.
 
-### Module Exports
+## Haskell Conventions
 
-Prefer explicit export lists on all modules. Exceptions: some `DB/Types.hs` files export everything.
+1. **Applicative vs do**: Use `<$>`/`<*>` iff args are simple terms and fit 1 line; else `do`.
+   `ok: f <$> a <*> b` | `no: (f <$> complexArg1) <*> complexArg2` (use `do`)
+2. **Records**: Use `OverloadedRecordDot` (`r.field`, `(.field)`); not `NamedFieldPuns`, `RecordWildCards`, or `field r`. *(ext banned in HLint)*
+   `ok: conf.width` | `no: let Conf {..} = conf in width` / `width conf`
+3. **Qualified imports**: Use `ImportQualifiedPost` + full name alias; not pre-qualified or short aliases. *(post-qual in HLint)*
+   `ok: import Data.Map.Strict qualified as Map` | `no: import qualified Data.Map.Strict as M`
+4. **Point-free**: Use point-free iff 1 line; never `curry`/`uncurry`. *(curry/uncurry in HLint)*
+   `ok: f = g . h` | `no: f = curry (put . Pair)`
+5. **Pure values**: Use `pure`; not `return`. For unit, use `pass`; not `pure ()`. *(HLint)*
+   `ok: pure x` / `pass` | `no: return x` / `pure ()`
+6. **LambdaCase**: Use `\case` whenever possible; not `\x -> case x of`. *(HLint)*
+   `ok: \case Just x -> x; Nothing -> 0` | `no: \m -> case m of Just x -> x; Nothing -> 0`
+7. **`&` operator**: Use `&` iff stacking effect handlers; not elsewhere.
+   `ok: act & runReader e & runFinal @IO` | `no: x & f & g`
+8. **Conditionals**: 2 branches -> `if-then-else`; >2 -> guards; never `if-then-else-if`. *(HLint)*
+   `ok: f x | x>0 = 1 | x<0 = -1 | otherwise = 0` | `no: if x>0 then 1 else if x<0 then -1 else 0`
+9. **Type disambiguation**: Use `TypeApplications` (`@T`) unless it requires introducing a type variable or typed hole; then inline sig.
+   `ok: ask @ServantId` | `no: ask :: Sem _ ServantId`
+10. **Deriving**: Always specify strategy (`via`/`stock`/`anyclass`); never bare `deriving` or `deriving newtype`.
+    `ok: deriving stock (Eq, Show) / deriving (ToJSON) via Text` | `no: deriving (Eq, Show) / deriving newtype (ToJSON)`
+11. **Read/Show**: Derive `Read`/`Show`; custom only if required or much clearer.
+    `ok: deriving stock (Read, Show)` | `no: instance Show Foo where show (Foo x) = "Foo " <> show x`
+12. **Exports**: Use `Type (..)` for types whose constructors are used elsewhere; don't implicitly export all functions; use explicit lists for libraries.
+    `ok: module M (Env (..), run) where` | `no: module M where`
+13. **Nested functor**: Use `<<$>>`; not `fmap . fmap` or `fmap (fmap f)`. *(HLint)*
+    `ok: f <<$>> x` | `no: fmap (fmap f) x` / `(fmap . fmap) f x`
+14. **Strictness**: Keep `StrictData`; mark lazy fields with `~`; never `NoStrictData`. *(HLint)*
+    `ok: data T a = T { x :: ~a }` | `no: {-# LANGUAGE NoStrictData #-}`
+15. **Open imports**: Open `import Mod` only for `Sonowz.<pkg>.Imports` and `<pkg>.**.Types` (`<pkg>` = current or direct parent pkg); else selective or qualified.
+    `ok: import Sonowz.Core.DB.Field (Uid)` | `no: import Sonowz.Core.DB.Field`
+16. **Type witnesses**: Use explicit `Proxy a`; never `AllowAmbiguousTypes`. *(HLint)*
+    `ok: f :: Proxy a -> Int; f (Proxy @T)` | `no: {-# LANGUAGE AllowAmbiguousTypes #-}`
+17. **Lifting IO**: Web handlers -> `webLiftIO`; other `Embed IO` -> `liftIO`; never `embed` for `IO` (`embed` = non-`IO` monad, `embedFinal` = `Final IO`).
+    `ok: liftIO (readFile f)` / `webLiftIO (query db)` | `no: embed (readFile f)`

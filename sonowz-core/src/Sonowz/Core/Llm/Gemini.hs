@@ -1,5 +1,3 @@
-{-# LANGUAGE OverloadedRecordDot #-}
-
 module Sonowz.Core.Llm.Gemini
   ( defaultContentRequest,
     withGoogleSearchTool,
@@ -132,11 +130,11 @@ dereferenceValue defsMap = go
     go (Object kvs)
       | Just (String ref) <- KeyMap.lookup "$ref" kvs =
           let refName = case T.splitOn "/" ref of
-                          [] -> ref
-                          xs -> viaNonEmpty last xs ?: ref
-          in case KeyMap.lookup (Key.fromText refName) defsMap of
-               Just resolved -> go resolved
-               Nothing -> Object (KeyMap.map go kvs)
+                [] -> ref
+                xs -> viaNonEmpty last xs ?: ref
+           in case KeyMap.lookup (Key.fromText refName) defsMap of
+                Just resolved -> go resolved
+                Nothing -> Object (KeyMap.map go kvs)
       | otherwise = Object (KeyMap.map go kvs)
     go (Array arr) = Array (fmap go arr)
     go other = other
