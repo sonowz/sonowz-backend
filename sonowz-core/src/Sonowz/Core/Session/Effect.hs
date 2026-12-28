@@ -15,8 +15,8 @@ where
 
 import Crypto.Hash (Digest, SHA256, hash)
 import Data.Fixed (Fixed (MkFixed))
-import Data.HashMap.Strict as H
-import Data.Text qualified as T
+import Data.HashMap.Strict qualified as HashMap
+import Data.Text qualified as Text
 import Data.Time.Clock (secondsToNominalDiffTime)
 import Data.Time.LocalTime (LocalTime, addLocalTime, zonedTimeToLocalTime)
 import Sonowz.Core.Imports
@@ -27,9 +27,9 @@ type SessionKey = Text -- Base64-encoded key
 
 type ExpirySec = Int
 
-type SessionStore v = H.HashMap SessionKey (LocalTime, v)
+type SessionStore v = HashMap.HashMap SessionKey (LocalTime, v)
 
-type SessionRef v = IORef (SessionStore v)
+type SessionReference v = IORef (SessionStore v)
 
 data Session (v :: Type) m a where
   GetSession :: SessionKey -> Session v m (Maybe v)
@@ -40,36 +40,36 @@ makeSem ''Session
 
 runSessionToIO :: (Member (Final IO) r) => Sem (Session v : r) a -> Sem r a
 runSessionToIO action = do
-  storeRef <- embedFinal (newIORef mempty)
-  timeToIOFinal . runReader storeRef . runSessionAsReaderIORef . raiseUnder2 $ action
+  storeReference <- embedFinal (newIORef mempty)
+  timeToIOFinal . runReader storeReference . runSessionAsReaderIORef . raiseUnder2 $ action
 
-type ReaderIORefEffects v = '[Final IO, Time, Reader (SessionRef v)]
+type ReaderIORefEffects v = '[Final IO, Time, Reader (SessionReference v)]
 
 runSessionAsReaderIORef ::
   forall v r a. (Members (ReaderIORefEffects v) r) => Sem (Session v : r) a -> Sem r a
 runSessionAsReaderIORef = interpret $ \case
-  GetSession k -> maybe (return Nothing) checkValid . H.lookup k =<< askStore
-  SetSession k s v -> void $ H.insert k <$> withExpiry s v <*> askStore
-  NewSession s v -> do
-    k <- generateKey
-    void $ H.insert k <$> withExpiry s v <*> askStore
-    return k
+  GetSession key -> maybe (pure Nothing) checkValid . HashMap.lookup key =<< askStore
+  SetSession key expirySec value -> void $ HashMap.insert key <$> withExpiry expirySec value <*> askStore
+  NewSession expirySec value -> do
+    key <- generateKey
+    void $ HashMap.insert key <$> withExpiry expirySec value <*> askStore
+    pure key
   where
-    askStore :: (Member (Reader (SessionRef v)) r) => Sem r (SessionStore v)
+    askStore :: (Member (Reader (SessionReference v)) r) => Sem r (SessionStore v)
     askStore = embedFinal . readIORef =<< ask
     checkValid :: (Member Time r) => (LocalTime, v) -> Sem r (Maybe v)
-    checkValid (expiry, v) = do
-      time <- zonedTimeToLocalTime <$> getTime
-      return $ if expiry > time then Nothing else Just v
+    checkValid (expiry, value) = do
+      currentTime <- zonedTimeToLocalTime <$> getTime
+      pure $ if expiry > currentTime then Nothing else Just value
     withExpiry :: (Member Time r) => ExpirySec -> v -> Sem r (LocalTime, v)
-    withExpiry sec v = do
-      time <- zonedTimeToLocalTime <$> getTime
-      let expiryTime = secondsToNominalDiffTime (toFixed sec) `addLocalTime` time
-      return (expiryTime, v)
+    withExpiry expirySec value = do
+      currentTime <- zonedTimeToLocalTime <$> getTime
+      let expiryTime = secondsToNominalDiffTime (toFixed expirySec) `addLocalTime` currentTime
+      pure (expiryTime, value)
     -- Generate 64-character key using SHA256
     generateKey :: (Member (Final IO) r) => Sem r SessionKey
-    generateKey = T.take 64 . show . sha256 . show <$> generateNumber
+    generateKey = Text.take 64 . show . sha256 . show <$> generateRandomNumber
       where
         sha256 = hash :: ByteString -> Digest SHA256
-        generateNumber = embedFinal randomIO :: (Member (Final IO) r) => Sem r Int64
+        generateRandomNumber = embedFinal randomIO :: (Member (Final IO) r) => Sem r Int64
     toFixed = MkFixed . fromIntegral

@@ -11,10 +11,10 @@ import Data.Aeson (Value (..), toJSON)
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Aeson.Types (emptyObject)
-import Data.HashMap.Strict.InsOrd qualified as InsOrd
+import Data.HashMap.Strict.InsOrd qualified as InsertOrderedMap
 import Data.OpenApi (NamedSchema (..), ToSchema, declareNamedSchema)
 import Data.OpenApi.Declare (runDeclare)
-import Data.Text qualified as T
+import Data.Text qualified as Text
 import Sonowz.Core.Imports
 import Sonowz.Core.Llm.Gemini.Types
 
@@ -33,11 +33,11 @@ defaultContentRequest systemPrompt userPrompt =
     }
   where
     textContent :: Text -> Content
-    textContent text =
+    textContent textValue =
       Content
         { parts =
             [ Part
-                { text = Just text,
+                { text = Just textValue,
                   functionCall = Nothing,
                   functionResponse = Nothing,
                   fileData = Nothing,
@@ -48,10 +48,10 @@ defaultContentRequest systemPrompt userPrompt =
         }
 
 defaultSafetySettings :: [SafetySetting]
-defaultSafetySettings = toNone <$> validCategories
+defaultSafetySettings = toBlockNone <$> validCategories
   where
-    toNone category = SafetySetting category BlockNone
-    validCategories = filter (/= HarmCategoryUnspecified) [minBound .. maxBound]
+    toBlockNone category = SafetySetting category BlockNone
+    validCategories = filter (/= HarmCategoryUnspecified) (enumFromTo minBound maxBound)
 
 defaultGenerationConfig :: GenerationConfig
 defaultGenerationConfig =
@@ -81,8 +81,8 @@ defaultGenerationConfig =
     }
 
 withGoogleSearchTool :: GenerateContentRequest -> GenerateContentRequest
-withGoogleSearchTool req =
-  req
+withGoogleSearchTool request =
+  request
     { tools = Just [googleSearchTool]
     }
 
@@ -95,8 +95,8 @@ googleSearchTool =
     }
 
 withResponseSchema :: forall a. (ToSchema a) => Proxy a -> GenerateContentRequest -> GenerateContentRequest
-withResponseSchema proxy req =
-  req
+withResponseSchema proxy request =
+  request
     { generationConfig = Just newGenerationConfig
     }
   where
@@ -112,39 +112,43 @@ withResponseSchema proxy req =
           schema = Just (inlineSchema proxy)
         }
     newGenerationConfig =
-      (req.generationConfig ?: defaultGenerationConfig)
+      (request.generationConfig ?: defaultGenerationConfig)
         { responseFormat = Just formatConfig
         }
 
 -- Gemini API requires response schemas to be fully inlined without any '$ref' pointers.
 inlineSchema :: forall a. (ToSchema a) => Proxy a -> Value
-inlineSchema proxy = dereferenceValue defsMap rootVal
+inlineSchema proxy = dereferenceValue definitionsMap rootValue
   where
-    (defs, namedSchema) = runDeclare (declareNamedSchema proxy) mempty
-    defsMap = KeyMap.fromList [(Key.fromText k, toJSON v) | (k, v) <- InsOrd.toList defs]
-    rootVal = toJSON (_namedSchemaSchema namedSchema)
+    (definitions, namedSchema) = runDeclare (declareNamedSchema proxy) mempty
+    definitionsMap = KeyMap.fromList [(Key.fromText key, toJSON value) | (key, value) <- InsertOrderedMap.toList definitions]
+    rootValue = toJSON namedSchema._namedSchemaSchema
 
 dereferenceValue :: KeyMap.KeyMap Value -> Value -> Value
-dereferenceValue defsMap = go
+dereferenceValue definitionsMap = dereferenceNode
   where
-    go (Object kvs)
-      | Just (String ref) <- KeyMap.lookup "$ref" kvs =
-          let refName = case T.splitOn "/" ref of
-                [] -> ref
-                xs -> viaNonEmpty last xs ?: ref
-           in case KeyMap.lookup (Key.fromText refName) defsMap of
-                Just resolved -> go resolved
-                Nothing -> Object (KeyMap.map go kvs)
-      | otherwise = Object (KeyMap.map go kvs)
-    go (Array arr) = Array (fmap go arr)
-    go other = other
+    dereferenceNode (Object keyValues)
+      | Just (String reference) <- KeyMap.lookup "$ref" keyValues =
+          let referenceName = case Text.splitOn "/" reference of
+                [] -> reference
+                segments -> viaNonEmpty last segments ?: reference
+           in case KeyMap.lookup (Key.fromText referenceName) definitionsMap of
+                Just resolved -> dereferenceNode resolved
+                Nothing -> Object (KeyMap.map dereferenceNode keyValues)
+      | otherwise = Object (KeyMap.map dereferenceNode keyValues)
+    dereferenceNode (Array array) = Array (fmap dereferenceNode array)
+    dereferenceNode other = other
 
 parseCandidate :: Candidate -> Either Text Text
-parseCandidate Candidate {content = Just Content {parts = parts}} =
-  let texts = mapMaybe (\p -> p.text) parts
-   in if null texts then Left "No text found in candidate" else Right (T.concat texts)
-parseCandidate _ = Left "Invalid candidate format"
+parseCandidate candidate =
+  case candidate.content of
+    Just content ->
+      let texts = mapMaybe (.text) content.parts
+       in if null texts then Left "No text found in candidate" else Right (Text.concat texts)
+    Nothing -> Left "Invalid candidate format"
 
 parseResponse :: GenerateContentResponse -> Either Text Text
-parseResponse GenerateContentResponse {candidates = Just (c : _)} = parseCandidate c
-parseResponse _ = Left "No candidates in response"
+parseResponse response =
+  case response.candidates of
+    Just (candidate : _) -> parseCandidate candidate
+    _ -> Left "No candidates in response"

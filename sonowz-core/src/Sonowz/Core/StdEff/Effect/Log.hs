@@ -24,14 +24,14 @@ import Colog.Core.Severity (Severity (..), filterBySeverity)
 import Control.Concurrent (ThreadId, myThreadId)
 import Data.Time.LocalTime (ZonedTime)
 import GHC.IO (unsafePerformIO)
-import GHC.Stack (SrcLoc (..))
+import GHC.Stack qualified as Stack
 import Sonowz.Core.Imports
 import Sonowz.Core.Time.Effect (Time, getTime, timeToIOFinal)
 import System.Console.ANSI
-  ( Color (..),
+  ( Color (Blue, Green, Red, Yellow),
     ColorIntensity (Vivid),
     ConsoleLayer (Foreground),
-    SGR (..),
+    SGR (Reset, SetColor),
     setSGRCode,
   )
 
@@ -53,11 +53,11 @@ runStdLogIO =
   interpret
     $ timeToIOFinal
     <$> \case
-      LogDebug text -> withFrozenCallStack $ log Debug text
-      LogInfo text -> withFrozenCallStack $ log Info text
-      LogWarning text -> withFrozenCallStack $ log Warning text
-      LogError text -> withFrozenCallStack $ log Error text
-      LogException e -> withFrozenCallStack $ log Error (show $ displayException e)
+      LogDebug message -> withFrozenCallStack $ log Debug message
+      LogInfo message -> withFrozenCallStack $ log Info message
+      LogWarning message -> withFrozenCallStack $ log Warning message
+      LogError message -> withFrozenCallStack $ log Error message
+      LogException exception -> withFrozenCallStack $ log Error (show $ displayException exception)
 
 ignoreStdLog :: Sem (StdLog : r) a -> Sem r a
 ignoreStdLog = interpret $ \case
@@ -68,12 +68,12 @@ ignoreStdLog = interpret $ \case
   LogException _ -> pass
 
 log :: (Members '[Time, Final IO] r, HasCallStack) => Severity -> Text -> Sem r ()
-log sev text = withFrozenCallStack $ makeStdMessage sev text >>= unLogAction stdLogAction
+log severity message = withFrozenCallStack $ makeStdMessage severity message >>= unLogAction stdLogAction
 
 -- IO Logging --
 
 logIO :: (HasCallStack) => Severity -> Text -> IO ()
-logIO sev text = withFrozenCallStack $ makeStdMessageIO sev text >>= unLogAction stdLogActionIO
+logIO severity message = withFrozenCallStack $ makeStdMessageIO severity message >>= unLogAction stdLogActionIO
 
 logDebugIO :: (HasCallStack) => Text -> IO ()
 logDebugIO = withFrozenCallStack $ logIO Debug
@@ -88,23 +88,23 @@ logErrorIO :: (HasCallStack) => Text -> IO ()
 logErrorIO = withFrozenCallStack $ logIO Error
 
 logExceptionIO :: (HasCallStack) => (Exception e) => e -> IO ()
-logExceptionIO e = withFrozenCallStack $ logIO Error (show $ displayException e)
+logExceptionIO exception = withFrozenCallStack $ logIO Error (show $ displayException exception)
 
 -- LogAction Type --
 
-stdLogActionLevelRef :: IORef Severity
-stdLogActionLevelRef = unsafePerformIO $ newIORef Debug
-{-# NOINLINE stdLogActionLevelRef #-}
+stdLogActionLevelReference :: IORef Severity
+stdLogActionLevelReference = unsafePerformIO $ newIORef Debug
+{-# NOINLINE stdLogActionLevelReference #-}
 
 -- Use this function to change logging level
 setStdLogActionLevel :: Severity -> IO ()
-setStdLogActionLevel = writeIORef stdLogActionLevelRef
+setStdLogActionLevel = writeIORef stdLogActionLevelReference
 
 -- This function has 'unsafePerformIO' inside..
 stdLogAction :: (Member (Final IO) r) => LogAction (Sem r) StdMessage
 stdLogAction = filterBySeverity logLevel (.stdMessageSeverity) logAction
   where
-    logLevel = unsafePerformIO $ readIORef stdLogActionLevelRef
+    logLevel = unsafePerformIO $ readIORef stdLogActionLevelReference
     logAction = fmtStdMessage >$< LogAction (embedFinal <$> putTextLn)
 {-# NOINLINE stdLogAction #-}
 
@@ -123,31 +123,38 @@ data StdMessage = StdMessage
 
 makeStdMessage ::
   (Members '[Time, Final IO] r, HasCallStack) => Severity -> Text -> Sem r StdMessage
-makeStdMessage stdMessageSeverity stdMessageText = withFrozenCallStack $ do
-  let stdMessageCallStack = callStack
-  stdMessageThreadId <- embedFinal myThreadId
-  stdMessageTime <- getTime
-  return StdMessage {..}
+makeStdMessage severity messageText = withFrozenCallStack $ do
+  let messageCallStack = callStack
+  messageThreadId <- embedFinal myThreadId
+  messageTime <- getTime
+  pure
+    StdMessage
+      { stdMessageText = messageText,
+        stdMessageSeverity = severity,
+        stdMessageCallStack = messageCallStack,
+        stdMessageThreadId = messageThreadId,
+        stdMessageTime = messageTime
+      }
 
 makeStdMessageIO :: (HasCallStack) => Severity -> Text -> IO StdMessage
-makeStdMessageIO sev text = withFrozenCallStack (makeStdMessage sev text & timeToIOFinal & runFinal)
+makeStdMessageIO severity messageText = withFrozenCallStack (makeStdMessage severity messageText & timeToIOFinal & runFinal)
 
 fmtStdMessage :: StdMessage -> Text
-fmtStdMessage StdMessage {..} =
-  withPadding 34 (show stdMessageTime)
-    <> showSourceLoc stdMessageCallStack
+fmtStdMessage message =
+  withPadding 34 (show message.stdMessageTime)
+    <> showSourceLoc message.stdMessageCallStack
     <> " "
-    <> showThreadId stdMessageThreadId
+    <> showThreadId message.stdMessageThreadId
     <> " "
-    <> showSeverity stdMessageSeverity
+    <> showSeverity message.stdMessageSeverity
     <> ": "
-    <> stdMessageText
+    <> message.stdMessageText
 
 braceWithPadding :: Int -> Text -> Text
 braceWithPadding padding text = "[" <> withPadding padding text <> "]"
 
 withPadding :: Int -> Text -> Text
-withPadding padding text = text <> stimes n " " where n = max 1 (padding - lengthText text)
+withPadding padding text = text <> stimes paddingCount " " where paddingCount = max 1 (padding - lengthText text)
 
 sourcePaddingCount :: Int
 sourcePaddingCount = 65
@@ -160,22 +167,22 @@ showSeverity = \case
   Error -> color Red "ERROR   "
   where
     color :: Color -> Text -> Text
-    color c txt =
-      toText (setSGRCode [SetColor Foreground Vivid c]) <> txt <> toText (setSGRCode [Reset])
+    color colorValue text =
+      toText (setSGRCode [SetColor Foreground Vivid colorValue]) <> text <> toText (setSGRCode [Reset])
 
 showSourceLoc :: CallStack -> Text
-showSourceLoc cs = braceWithPadding sourcePaddingCount showCallStack
+showSourceLoc callStackValue = braceWithPadding sourcePaddingCount showCallStack
   where
     showCallStack :: Text
-    showCallStack = case getCallStack cs of
+    showCallStack = case getCallStack callStackValue of
       -- TODO: fix callstack inconsistency between 'log' effect and 'logIO'
-      (_, loc) : (callerName, _) : _ | srcLocModule loc /= "Sonowz.Core.StdEff.Effect.Log" -> showLoc callerName loc
-      _ : (_, loc) : (callerName, _) : _ -> showLoc callerName loc
+      (_, location) : (callerName, _) : _ | location.srcLocModule /= "Sonowz.Core.StdEff.Effect.Log" -> showLoc callerName location
+      _ : (_, location) : (callerName, _) : _ -> showLoc callerName location
       _ -> "<unknown loc>"
 
-    showLoc :: String -> SrcLoc -> Text
-    showLoc name SrcLoc {..} =
-      toText srcLocModule <> "." <> toText name <> "#" <> show srcLocStartLine
+    showLoc :: String -> Stack.SrcLoc -> Text
+    showLoc name location =
+      toText location.srcLocModule <> "." <> toText name <> "#" <> show location.srcLocStartLine
 
 showThreadId :: ThreadId -> Text
 showThreadId = braceWithPadding 14 . show

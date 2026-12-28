@@ -4,27 +4,26 @@ module Sonowz.Core.Config.Common
   )
 where
 
-import Database.PostgreSQL.Simple qualified as PGS
+import Database.PostgreSQL.Simple (ConnectInfo (..), defaultConnectInfo)
 import Network.Wai.Handler.Warp (Port)
 import OptEnvConf
 import Sonowz.Core.Imports
 
 pWarpPort :: Parser Port
 pWarpPort =
-  setting
-    [ help "Port number for the web server",
-      reader auto,
-      long "port",
-      short 'p',
-      option,
-      metavar "PORT",
-      value 80
-    ]
-    & checkEither (\port -> if 0 < port && port < 90000 then Right port else Left "Invalid port number!")
+  checkEither (\port -> if 0 < port && port < 90000 then Right port else Left "Invalid port number!")
+    $ setting
+      [ help "Port number for the web server",
+        reader auto,
+        long "port",
+        short 'p',
+        option,
+        metavar "PORT",
+        value 80
+      ]
 
-pPGSConnectInfo :: Parser PGS.ConnectInfo
+pPGSConnectInfo :: Parser ConnectInfo
 pPGSConnectInfo = do
-  let def = PGS.defaultConnectInfo
   connectHost <-
     setting
       [ help "PostgreSQL host",
@@ -34,7 +33,7 @@ pPGSConnectInfo = do
         option,
         env "PGHOST",
         metavar "PGHOST",
-        value (PGS.connectHost def)
+        value defaultConnectInfo.connectHost
       ]
   connectPort <-
     setting
@@ -45,7 +44,7 @@ pPGSConnectInfo = do
         option,
         env "PGPORT",
         metavar "PGPORT",
-        value (PGS.connectPort def)
+        value defaultConnectInfo.connectPort
       ]
   connectUser <-
     setting
@@ -56,7 +55,7 @@ pPGSConnectInfo = do
         option,
         env "PGUSER",
         metavar "PGUSER",
-        value (PGS.connectUser def)
+        value defaultConnectInfo.connectUser
       ]
   connectPassword <-
     setting
@@ -77,6 +76,6 @@ pPGSConnectInfo = do
         option,
         env "PGDATABASE",
         metavar "PGDATABASE",
-        value (PGS.connectDatabase def)
+        value defaultConnectInfo.connectDatabase
       ]
-  return PGS.ConnectInfo {..}
+  pure $ ConnectInfo connectHost connectPort connectUser connectPassword connectDatabase

@@ -3329,12 +3329,8 @@
   - name: '**'
     qualifiedStyle: post
 
-# Draft #4 (always-assertable part): Do not use curry / uncurry for point-free style.
 # Draft #5: Prefer 'pure' over 'return'.
 - functions:
-  - name: [curry, uncurry]
-    within: []
-    message: "sonowz-backend convention: do not use curry or uncurry."
   - name: return
     within: []
     message: "sonowz-backend convention: use 'pure' instead of 'return'."

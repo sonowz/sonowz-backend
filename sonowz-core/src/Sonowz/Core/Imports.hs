@@ -10,7 +10,7 @@ module Sonowz.Core.Imports
   )
 where
 
-import Data.Text qualified as T
+import Data.Text qualified as Text
 import Polysemy
 import Polysemy.AtomicState
 import Polysemy.Error
@@ -40,7 +40,7 @@ import Relude hiding
   )
 
 lengthText :: Text -> Int
-lengthText = T.length
+lengthText = Text.length
 
 -- Type-level list concatenation
 type (<>) a b = Append a b

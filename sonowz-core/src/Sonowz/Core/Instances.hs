@@ -1,4 +1,4 @@
-module Sonowz.Core.Instances where
+module Sonowz.Core.Instances () where
 
 import Data.Profunctor.Product.Default (Default (def))
 import Data.Time (NominalDiffTime)

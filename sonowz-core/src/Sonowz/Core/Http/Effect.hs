@@ -11,7 +11,7 @@ module Sonowz.Core.Http.Effect
 where
 
 import Control.Exception.Safe (MonadThrow)
-import Network.HTTP.Client (HttpException, Request (..), httpLbs, parseRequest, responseBody)
+import Network.HTTP.Client (HttpException, Request, httpLbs, parseRequest, responseBody)
 import Network.HTTP.Client.TLS (newTlsManager)
 import Sonowz.Core.Imports
 import URI.ByteString (URI, serializeURIRef')
@@ -24,7 +24,7 @@ data Http m a where
 makeSem ''Http
 
 -- This might raise IO exceptions, though chances are low
-runHttpIO :: Members '[Embed IO, Error HttpException] r => Sem (Http : r) a -> Sem r a
+runHttpIO :: (Members '[Embed IO, Error HttpException] r) => Sem (Http : r) a -> Sem r a
 runHttpIO = interpret $ \case
   FetchURL url -> fromException $ do
     manager <- newTlsManager
@@ -34,5 +34,5 @@ runHttpIO = interpret $ \case
     manager <- newTlsManager
     decodeUtf8 . responseBody <$> httpLbs request manager
 
-urlToRequest :: MonadThrow m => URI -> m Request
+urlToRequest :: (MonadThrow m) => URI -> m Request
 urlToRequest url = parseRequest (decodeUtf8 $ serializeURIRef' url)

@@ -13,60 +13,60 @@ module Sonowz.Core.DB.Utils
 where
 
 import Control.Arrow (Arrow (arr, (***)))
-import Control.Exception.Safe qualified as E
+import Control.Exception.Safe qualified as Exception
 import Data.Profunctor (Profunctor, dimap)
 import Data.Profunctor.Product (ProductProfunctor (..))
 import Data.Profunctor.Product.Default (Default (def))
-import Database.PostgreSQL.Simple.FromField qualified as FF
+import Database.PostgreSQL.Simple.FromField qualified as FromField
 import Opaleye
-import Opaleye.Aggregate qualified as Agg
+import Opaleye.Aggregate qualified as Aggregate
 import Opaleye.Internal.Manipulation (Updater (..))
 import Sonowz.Core.Imports hiding (null)
 
 newtype DatabaseException = DatabaseException Text
-  deriving (Show)
+  deriving stock (Show)
   deriving anyclass (Exception)
 
 -- Default null value in aggregate operations
 nullify :: Aggregator (Field a) (FieldNullable a)
-nullify = dimap id (const null) Agg.count
+nullify = dimap id (const null) Aggregate.count
 
 putArg :: SelectArr a b -> a -> Select b
 putArg f a = arr (const a) >>> f
 
-fieldParserByReadInstance :: (Typeable a, Read a) => String -> FF.FieldParser a
-fieldParserByReadInstance name field (Just bs) =
+fieldParserByReadInstance :: (Typeable a, Read a) => String -> FromField.FieldParser a
+fieldParserByReadInstance name field (Just bytes) =
   either
-    (const $ FF.returnError FF.ConversionFailed field ("Parse failed in: " <> name))
-    return
-    (readEither . toString $ decodeUtf8 @Text bs)
-fieldParserByReadInstance name field Nothing = FF.returnError FF.UnexpectedNull field ("Null value in: " <> name)
+    (const $ FromField.returnError FromField.ConversionFailed field ("Parse failed in: " <> name))
+    pure
+    (readEither . toString $ decodeUtf8 @Text bytes)
+fieldParserByReadInstance name field Nothing = FromField.returnError FromField.UnexpectedNull field ("Null value in: " <> name)
 
-maybeToExceptionIO :: HasCallStack => Text -> Maybe a -> IO a
-maybeToExceptionIO msg = withFrozenCallStack $ maybe (E.throw $ DatabaseException msg) return
+maybeToExceptionIO :: (HasCallStack) => Text -> Maybe a -> IO a
+maybeToExceptionIO message = withFrozenCallStack $ maybe (Exception.throw $ DatabaseException message) pure
 
-throwException :: Member (Embed IO) r => Text -> Sem r a
-throwException text = liftIO $ E.throw (DatabaseException $ "Error occurred while " <> text)
+throwException :: (Member (Embed IO) r) => Text -> Sem r a
+throwException text = liftIO $ Exception.throw (DatabaseException $ "Error occurred while " <> text)
 
-boolToException :: Member (Embed IO) r => Text -> Sem r Bool -> Sem r ()
+boolToException :: (Member (Embed IO) r) => Text -> Sem r Bool -> Sem r ()
 boolToException actionText action = unlessM action (throwException actionText)
 
-maybeToException :: Member (Embed IO) r => Text -> Sem r (Maybe a) -> Sem r a
+maybeToException :: (Member (Embed IO) r) => Text -> Sem r (Maybe a) -> Sem r a
 maybeToException actionText action =
   action >>= \case
     Nothing -> throwException actionText
-    Just value -> return value
+    Just value -> pure value
 
 -- Use this in 'Update.uUpdateWith'
 -- This ensures that 'Nothing' fields in 'writeFields' won't be updated to the database
 updateAlternative :: (Default Updater r w, Default AlternativeUpdater w w) => w -> r -> w
-updateAlternative writeFields origFields = writeFields <|> toWriteFields origFields
+updateAlternative writeFields originalFields = writeFields <|> toWriteFields originalFields
   where
     Updater toWriteFields = def
-    AlternativeUpdater altUpdater = def
-    (<|>) = curry altUpdater
+    AlternativeUpdater alternativeUpdater = def
+    (<|>) left right = alternativeUpdater (left, right)
 
-newtype AlternativeUpdater a b = AlternativeUpdater {updater :: (a, a) -> b}
+newtype AlternativeUpdater a b = AlternativeUpdater ((a, a) -> b)
 
 instance Functor (AlternativeUpdater a) where
   fmap f (AlternativeUpdater g) = AlternativeUpdater (fmap f g)
@@ -82,8 +82,8 @@ instance ProductProfunctor AlternativeUpdater where
   purePP = pure
   (****) = (<*>)
 
-instance Default AlternativeUpdater (Maybe (Field_ n col)) (Maybe (Field_ n col)) where
+instance Default AlternativeUpdater (Maybe (Field_ n column)) (Maybe (Field_ n column)) where
   def = AlternativeUpdater (uncurry (<|>))
 
-instance Default AlternativeUpdater (Field_ n col) (Field_ n col) where
+instance Default AlternativeUpdater (Field_ n column) (Field_ n column) where
   def = AlternativeUpdater fst

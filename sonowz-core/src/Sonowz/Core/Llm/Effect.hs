@@ -13,7 +13,6 @@ where
 
 import Data.Aeson (FromJSON, ToJSON, eitherDecode, encode)
 import Data.OpenApi (ToSchema)
-import Data.Text qualified as T
 import Network.HTTP.Client (Request (..), RequestBody (RequestBodyLBS), parseRequest)
 import Sonowz.Core.Http.Effect (Http, fetchWithRequest)
 import Sonowz.Core.Imports
@@ -25,17 +24,17 @@ data LlmRequest = LlmRequest
     systemPrompt :: Maybe Text,
     enableSearch :: Bool
   }
-  deriving (Eq, Show, Generic)
+  deriving stock (Eq, Show, Generic)
   deriving anyclass (ToJSON, FromJSON)
 
 data LlmEnv = LlmEnv
   { apiKey :: Text,
     modelName :: Text
   }
-  deriving (Show)
+  deriving stock (Show)
 
 newtype LlmException = LlmException Text
-  deriving (Show)
+  deriving stock (Show)
   deriving anyclass (Exception)
 
 data Llm m a where
@@ -45,9 +44,9 @@ data Llm m a where
 makeSem ''Llm
 
 llmRequestToGeminiRequest :: LlmRequest -> GenerateContentRequest
-llmRequestToGeminiRequest LlmRequest {userPrompt, systemPrompt, enableSearch} =
-  let req = defaultContentRequest systemPrompt userPrompt
-   in if enableSearch then withGoogleSearchTool req else req
+llmRequestToGeminiRequest request =
+  let geminiRequest = defaultContentRequest request.systemPrompt request.userPrompt
+   in if request.enableSearch then withGoogleSearchTool geminiRequest else geminiRequest
 
 runHttpGemini ::
   (Members '[Http, Reader LlmEnv, Error LlmException] r) =>
@@ -55,16 +54,16 @@ runHttpGemini ::
   Sem r a
 runHttpGemini = interpret $ \case
   GenerateTextWithLlm llmRequest -> do
-    LlmEnv {apiKey, modelName} <- ask
+    env <- ask @LlmEnv
     let requestDto = llmRequestToGeminiRequest llmRequest
-    request <- fromEither $ makeGeminiRequest apiKey modelName requestDto
+    request <- fromEither $ makeGeminiRequest env.apiKey env.modelName requestDto
     response <- fetchWithRequest request
     responseDto <- mapParseException response $ eitherDecode (encodeUtf8 response)
     mapParseException response $ parseResponse responseDto
   GenerateStructuredDataWithLlm responseTypeProxy llmRequest -> do
-    LlmEnv {apiKey, modelName} <- ask
+    env <- ask @LlmEnv
     let requestDto = withResponseSchema responseTypeProxy $ llmRequestToGeminiRequest llmRequest
-    request <- fromEither $ makeGeminiRequest apiKey modelName requestDto
+    request <- fromEither $ makeGeminiRequest env.apiKey env.modelName requestDto
     response <- fetchWithRequest request
     responseDto <- mapParseException response $ eitherDecode (encodeUtf8 response)
     jsonText <- mapParseException response $ parseResponse responseDto
@@ -72,15 +71,15 @@ runHttpGemini = interpret $ \case
   where
     mapParseException :: (ToText a, Member (Error LlmException) r) => Text -> Either a b -> Sem r b
     mapParseException response = \case
-      Left errMsg -> throw $ LlmException $ "Failed to parse Gemini response: " <> toText errMsg <> " | Response text: " <> response
-      Right val -> pure val
+      Left errorMessage -> throw $ LlmException $ "Failed to parse Gemini response: " <> toText errorMessage <> " | Response text: " <> response
+      Right value -> pure value
 
 makeGeminiRequest :: Text -> Text -> GenerateContentRequest -> Either LlmException Request
 makeGeminiRequest apiKey model bodyDto = do
   let urlString = "https://generativelanguage.googleapis.com/v1beta/models/" <> model <> ":generateContent?key=" <> apiKey
-  baseReq <- first (const $ LlmException "Failed to parse Gemini API URL") (parseRequest (T.unpack urlString))
+  baseRequest <- first (const $ LlmException "Failed to parse Gemini API URL") (parseRequest (toString urlString))
   pure
-    $ baseReq
+    $ baseRequest
       { method = "POST",
         requestHeaders =
           [ ("Content-Type", "application/json")

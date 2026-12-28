@@ -8,10 +8,17 @@ where
 
 import Data.Aeson (ToJSON, encode)
 import Servant
+  ( Get,
+    JSON,
+    ServerError (errBody, errHeaders),
+    ServerT,
+    err503,
+    (:>),
+  )
 import Sonowz.Core.Imports
 
 newtype HealthStatus = HealthStatus {status :: Text}
-  deriving (Generic)
+  deriving stock (Generic)
   deriving anyclass (ToJSON)
 
 type HealthCheckAPI = "health" :> Get '[JSON] HealthStatus

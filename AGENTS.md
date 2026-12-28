@@ -89,7 +89,7 @@ Use `pass` instead of `pure ()` (Relude convention, enforced by HLint).
 
 - **Unsafe module imports:** `Relude.Unsafe` must **NEVER** be imported unqualified. Always import `Relude.Unsafe qualified as Unsafe` so that unsafe functions are explicitly qualified (e.g., `Unsafe.head`, `Unsafe.fromJust`, `Unsafe.last`).
 - **`Relude.Extra` usage:**
-  - Prefer `Relude.Extra.Newtype (un)` for unwrapping single-field newtypes.
+  - Prefer `Relude.Extra.Newtype (un)` for unwrapping single-field newtypes in function body. In function parameters, use pattern matching.
   - Use `Relude.Extra.Tuple` combinators (`fmapToFst`, `dup`, `toFst`, `toSnd`) for clean tuple transformation pipelines.
 
 ### Import Style
@@ -101,6 +101,14 @@ Use `pass` instead of `pure ()` (Relude convention, enforced by HLint).
   import Relude.Unsafe qualified as Unsafe
   ```
 - **Import ordering:** external libraries first, then `Sonowz.Core.*`, then package prelude, then local modules.
+- **Open imports:** Only use unqualified open imports for:
+  - Package preludes (`Sonowz.<pkg>.Imports`)
+  - `.Types` modules (`<pkg>.**.Types`, where `<pkg>` is the current or direct parent package)
+  - `OptEnvConf` and `Opaleye`
+  - Modules re-exported by the current module
+
+  Otherwise use explicit import lists or qualified imports.
+  `ok: import Sonowz.Core.DB.Field (Uid)` | `no: import Sonowz.Core.DB.Field`
 
 ### CLI Arguments & Configuration (OptEnvConf)
 
@@ -114,7 +122,7 @@ Use `pass` instead of `pure ()` (Relude convention, enforced by HLint).
 
 ### Naming Conventions
 
-- **Full Words vs. Abbreviations:** Prefer full, descriptive names over arbitrary abbreviations for functions, types, and variables (e.g., `request` over `req`, `requestHeaders` over `hdr`). Abbreviations are reserved for standard domain acronyms (e.g., `SMA`, `KVS`, `DTO`), established patterns (`Env`, `App`), or short local helper parameters (e.g., `k`, `v`). Use single-quote suffix (`'`) for intermediate or transformed values (e.g., `titleSearchBody'`).
+- **Full Words vs. Abbreviations:** Prefer full, descriptive names over arbitrary abbreviations for functions, types, and variables (e.g., `request` over `req`, `requestHeaders` over `hdr`). Abbreviations are reserved for standard domain acronyms (e.g., `SMA`, `KVS`, `DTO`), established patterns (`Env`, `env`, `App`), or short local helper parameters (e.g., `k`, `v`). Use single-quote suffix (`'`) for intermediate or transformed values (e.g., `titleSearchBody'`).
 - **Modules:** `Sonowz.<PackageName>.<Domain>.<Subdomain>` hierarchy
 - **Types:** `PascalCase`. Suffix with role when applicable: `*Dto`, `*WriteDto`, `*Table`, `*Config`, `*Env`
 - **Functions:** `camelCase`
@@ -202,7 +210,7 @@ deriving via Int instance DefaultFromField SqlInt4 Uid
    `ok: conf.width` | `no: let Conf {..} = conf in width` / `width conf`
 3. **Qualified imports**: Use `ImportQualifiedPost` + full name alias; not pre-qualified or short aliases. *(post-qual in HLint)*
    `ok: import Data.Map.Strict qualified as Map` | `no: import qualified Data.Map.Strict as M`
-4. **Point-free**: Use point-free iff 1 line; never `curry`/`uncurry`. *(curry/uncurry in HLint)*
+4. **Point-free**: Use point-free iff 1 line; never use `curry`/`uncurry` for point-free style.
    `ok: f = g . h` | `no: f = curry (put . Pair)`
 5. **Pure values**: Use `pure`; not `return`. For unit, use `pass`; not `pure ()`. *(HLint)*
    `ok: pure x` / `pass` | `no: return x` / `pure ()`
@@ -224,9 +232,7 @@ deriving via Int instance DefaultFromField SqlInt4 Uid
     `ok: f <<$>> x` | `no: fmap (fmap f) x` / `(fmap . fmap) f x`
 14. **Strictness**: Keep `StrictData`; mark lazy fields with `~`; never `NoStrictData`. *(HLint)*
     `ok: data T a = T { x :: ~a }` | `no: {-# LANGUAGE NoStrictData #-}`
-15. **Open imports**: Open `import Mod` only for `Sonowz.<pkg>.Imports` and `<pkg>.**.Types` (`<pkg>` = current or direct parent pkg); else selective or qualified.
-    `ok: import Sonowz.Core.DB.Field (Uid)` | `no: import Sonowz.Core.DB.Field`
-16. **Type witnesses**: Use explicit `Proxy a`; never `AllowAmbiguousTypes`. *(HLint)*
+15. **Type witnesses**: Use explicit `Proxy a`; never `AllowAmbiguousTypes`. *(HLint)*
     `ok: f :: Proxy a -> Int; f (Proxy @T)` | `no: {-# LANGUAGE AllowAmbiguousTypes #-}`
-17. **Lifting IO**: Web handlers -> `webLiftIO`; other `Embed IO` -> `liftIO`; never `embed` for `IO` (`embed` = non-`IO` monad, `embedFinal` = `Final IO`).
+16. **Lifting IO**: Web handlers -> `webLiftIO`; other `Embed IO` -> `liftIO`; never `embed` for `IO` (`embed` = non-`IO` monad, `embedFinal` = `Final IO`).
     `ok: liftIO (readFile f)` / `webLiftIO (query db)` | `no: embed (readFile f)`

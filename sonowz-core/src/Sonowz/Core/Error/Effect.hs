@@ -7,7 +7,7 @@ module Sonowz.Core.Error.Effect
   )
 where
 
-import Control.Exception.Safe qualified as E
+import Control.Exception.Safe qualified as Exception
 import Servant (ServerError (errBody), err500)
 import Sonowz.Core.Imports
 import Sonowz.Core.StdEff.Effect (StdLog, logError, logException)
@@ -15,16 +15,16 @@ import Sonowz.Core.StdEff.Effect (StdLog, logError, logException)
 runErrorAsLogging :: forall e r a. (Member StdLog r, Exception e, Monoid a, HasCallStack) => Sem (Error e : r) a -> Sem r a
 runErrorAsLogging =
   runError >=> \case
-    Left e -> logException e >> mempty
+    Left exception -> logException exception >> mempty
     Right a -> pure a
 
 mapErrorAs500 :: forall e r a. (Member (Error ServerError) r, Exception e, HasCallStack) => Sem (Error e : r) a -> Sem r a
-mapErrorAs500 = mapError (\e -> err500 {errBody = show e})
+mapErrorAs500 = mapError (\exception -> err500 {errBody = show exception})
 
 unsafeErrorToIO :: forall e r a. (Member (Embed IO) r, Exception e, HasCallStack) => Sem (Error e : r) a -> Sem r a
 unsafeErrorToIO =
   runError >=> \case
-    Left e -> liftIO $ E.throw e
+    Left exception -> liftIO $ Exception.throw exception
     Right a -> pure a
 
 -- | This catches all exceptions, including asynchronous exceptions
@@ -36,7 +36,7 @@ catchAnyException callback = errorToIOFinalAsLogging @SomeException callback . f
     errorToIOFinalAsLogging :: forall e r a. (Members [Final IO, StdLog] r, Exception e, Monoid a) => Sem r () -> Sem (Error e : r) a -> Sem r a
     errorToIOFinalAsLogging callback =
       errorToIOFinal >=> \case
-        Left e -> logError "Unhandled exception in 'catchAnyException':" >> logException e >> callback >> mempty
+        Left exception -> logError "Unhandled exception in 'catchAnyException':" >> logException exception >> callback >> mempty
         Right a -> pure a
 
 -- | This catches all exceptions, including asynchronous exceptions

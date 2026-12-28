@@ -13,9 +13,8 @@ import Servant (FromHttpApiData, parseQueryParam)
 import Sonowz.Core.Imports
 
 newtype Uid = Uid Int
-  deriving (Eq, Show, Read)
-  deriving newtype (ToField, FromField)
-  deriving (Num, ToJSON, FromJSON) via Int
+  deriving stock (Eq, Show, Read)
+  deriving (Num, ToField, FromField, ToJSON, FromJSON) via Int
 
 deriving via Int instance DefaultFromField SqlInt4 Uid
 
@@ -26,12 +25,12 @@ instance FromHttpApiData Uid where
   parseQueryParam = fmap Uid . readEither @Int . toString
 
 -- Use this type to indicate that this field is not used in writes
-type EmptyField = Maybe EmptyField_
+type EmptyField = Maybe EmptyField'
 
-data EmptyField_
+data EmptyField'
 
-instance Default ToFields EmptyField_ (Field_ n col) where
+instance Default ToFields EmptyField' (Field_ n column) where
   def = toToFields (error "Unexpected 'EmptyField' access")
 
-instance FromJSON EmptyField_ where
+instance FromJSON EmptyField' where
   parseJSON = error "Unexpected 'EmptyField' access"

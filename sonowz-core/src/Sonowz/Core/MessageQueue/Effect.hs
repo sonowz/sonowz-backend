@@ -9,8 +9,8 @@ where
 
 import Sonowz.Core.Imports
 
-data MessageQueue msg m a where
-  Enqueue :: msg -> MessageQueue msg m ()
-  Dequeue :: MessageQueue msg m (Maybe msg)
+data MessageQueue message m a where
+  Enqueue :: message -> MessageQueue message m ()
+  Dequeue :: MessageQueue message m (Maybe message)
 
 makeSem ''MessageQueue

@@ -11,7 +11,7 @@ module Sonowz.Core.DB.CRUD
   )
 where
 
-import Control.Arrow
+import Control.Arrow (returnA)
 import Data.Profunctor (Profunctor (lmap, rmap))
 import Data.Profunctor.Product.Default (Default)
 import Database.PostgreSQL.Simple (Connection, withTransaction)
@@ -20,46 +20,42 @@ import Sonowz.Core.DB.Entity (Entity (EntityId, entityIdField, entityToFields))
 import Sonowz.Core.DB.Utils (AlternativeUpdater, updateAlternative)
 import Sonowz.Core.Imports
 
-data CRUDQueries uid wdto dto = CRUDQueries
+data CRUDQueries uid writeDto dto = CRUDQueries
   { crudList :: Connection -> IO [dto],
     crudRead :: Connection -> uid -> IO (Maybe dto),
-    crudCreate :: Connection -> wdto -> IO (Maybe dto),
-    crudUpdate :: Connection -> uid -> wdto -> IO (Maybe dto),
+    crudCreate :: Connection -> writeDto -> IO (Maybe dto),
+    crudUpdate :: Connection -> uid -> writeDto -> IO (Maybe dto),
     crudDelete :: Connection -> uid -> IO Bool
   }
 
 -- Use Profunctor to compose 'mapper' with CRUDQueries
 instance Profunctor (CRUDQueries uid) where
-  lmap :: (model -> wdto) -> CRUDQueries uid wdto dto -> CRUDQueries uid model dto
-  lmap f CRUDQueries {..} =
-    CRUDQueries
-      { crudList = crudList,
-        crudRead = crudRead,
-        crudCreate = \conn wdto -> crudCreate conn (f wdto),
-        crudUpdate = \conn uid wdto -> crudUpdate conn uid (f wdto),
-        crudDelete = crudDelete
+  lmap :: (model -> writeDto) -> CRUDQueries uid writeDto dto -> CRUDQueries uid model dto
+  lmap f queries =
+    queries
+      { crudCreate = \connection writeDto -> queries.crudCreate connection (f writeDto),
+        crudUpdate = \connection uid writeDto -> queries.crudUpdate connection uid (f writeDto)
       }
-  rmap :: (dto -> model) -> CRUDQueries uid wdto dto -> CRUDQueries uid wdto model
-  rmap f CRUDQueries {..} =
-    CRUDQueries
-      { crudList = \conn -> f <<$>> crudList conn,
-        crudRead = \conn uid -> f <<$>> crudRead conn uid,
-        crudCreate = \conn wdto -> f <<$>> crudCreate conn wdto,
-        crudUpdate = \conn uid wdto -> f <<$>> crudUpdate conn uid wdto,
-        crudDelete = crudDelete
+  rmap :: (dto -> model) -> CRUDQueries uid writeDto dto -> CRUDQueries uid writeDto model
+  rmap f queries =
+    queries
+      { crudList = \connection -> f <<$>> queries.crudList connection,
+        crudRead = \connection uid -> f <<$>> queries.crudRead connection uid,
+        crudCreate = \connection writeDto -> f <<$>> queries.crudCreate connection writeDto,
+        crudUpdate = \connection uid writeDto -> f <<$>> queries.crudUpdate connection uid writeDto
       }
 
 -- Utility function for generating all CRUD queries
 getCRUDQueries ::
   ( Entity r,
     Default FromFields r dto,
-    Default ToFields wdto w,
+    Default ToFields writeDto w,
     Default Unpackspec r r,
     Default Updater r w,
     Default AlternativeUpdater w w
   ) =>
   Table w r ->
-  CRUDQueries (EntityId r) wdto dto
+  CRUDQueries (EntityId r) writeDto dto
 getCRUDQueries table =
   CRUDQueries
     (list table)
@@ -84,7 +80,7 @@ list ::
   Table w r ->
   Connection ->
   IO [dto]
-list table conn = withTransaction conn $ runSelect conn (selectTable table)
+list table connection = withTransaction connection $ runSelect connection (selectTable table)
 
 read ::
   ( HasCallStack,
@@ -96,17 +92,17 @@ read ::
   Connection ->
   EntityId r ->
   IO (Maybe dto)
-read table conn uid = withTransaction conn $ oneListToMaybe <$> runSelect conn query
+read table connection uid = withTransaction connection $ oneListToMaybe <$> runSelect connection query
   where
     query = qSelectByUid table uid
 
 create ::
-  (HasCallStack, Default FromFields r dto, Default ToFields wdto w, Default Unpackspec r r) =>
+  (HasCallStack, Default FromFields r dto, Default ToFields writeDto w, Default Unpackspec r r) =>
   Table w r ->
   Connection ->
-  wdto ->
+  writeDto ->
   IO (Maybe dto)
-create table conn item = withTransaction conn $ oneListToMaybe <$> runInsert conn query
+create table connection item = withTransaction connection $ oneListToMaybe <$> runInsert connection query
   where
     query =
       Insert
@@ -117,11 +113,11 @@ create table conn item = withTransaction conn $ oneListToMaybe <$> runInsert con
         }
 
 update ::
-  forall w r dto wdto.
+  forall w r dto writeDto.
   ( HasCallStack,
     Entity r,
     Default FromFields r dto,
-    Default ToFields wdto w,
+    Default ToFields writeDto w,
     Default Unpackspec r r,
     Default Updater r w,
     Default AlternativeUpdater w w
@@ -129,13 +125,13 @@ update ::
   Table w r ->
   Connection ->
   EntityId r ->
-  wdto ->
+  writeDto ->
   IO (Maybe dto)
-update table conn uid item = withTransaction conn $ do
+update table connection uid item = withTransaction connection $ do
   (targetCount :: Int64) <-
-    unsafeHead <<$>> runSelect conn $ countRows $ qSelectByUid table uid
+    unsafeHead <<$>> runSelect connection $ countRows $ qSelectByUid table uid
   guard (targetCount == 1) -- Raises exception when update target is not one row
-  oneListToMaybe <$> runUpdate conn query
+  oneListToMaybe <$> runUpdate connection query
   where
     query =
       Update
@@ -152,11 +148,11 @@ delete ::
   Connection ->
   EntityId r ->
   IO Bool
-delete table conn uid = withTransaction conn $ do
+delete table connection uid = withTransaction connection $ do
   (targetCount :: Int64) <-
-    unsafeHead <<$>> runSelect conn $ countRows $ qSelectByUid table uid
+    unsafeHead <<$>> runSelect connection $ countRows $ qSelectByUid table uid
   guard (targetCount == 1) -- Raises exception when delete target is not one row
-  (== 1) <$> runDelete conn query
+  (== 1) <$> runDelete connection query
   where
     query =
       Delete {dTable = table, dWhere = \row -> entityIdField row .== entityToFields (Proxy @r) uid, dReturning = rCount}

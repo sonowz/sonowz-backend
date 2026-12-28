@@ -8,16 +8,18 @@ import Data.List (partition)
 import Sonowz.Core.Imports
 import Sonowz.Core.MessageQueue.Effect (MessageQueue (..))
 
-runMQueueState :: Sem (MessageQueue msg : r) a -> Sem (AtomicState [msg] : r) a
+runMQueueState :: Sem (MessageQueue message : r) a -> Sem (AtomicState [message] : r) a
 runMQueueState = reinterpret $ \case
-  Enqueue msg -> atomicState' $ \l -> (l <> [msg], ())
-  Dequeue -> atomicState' f
+  Enqueue message -> atomicState' $ \messages -> (messages <> [message], ())
+  Dequeue -> atomicState' pop
     where
-      f (msg : msgs) = (msgs, Just msg)
-      f l = (l, Nothing)
+      pop (message : messages) = (messages, Just message)
+      pop messages = (messages, Nothing)
 
 -- Returns False if no item were removed
-removeMQueueState :: Member (AtomicState [msg]) r => (msg -> Bool) -> Sem r Bool
-removeMQueueState p = atomicState' f
+removeMQueueState :: (Member (AtomicState [message]) r) => (message -> Bool) -> Sem r Bool
+removeMQueueState predicate = atomicState' remove
   where
-    f l = let (rs, xs) = partition p l in (xs, not $ null rs)
+    remove messages =
+      let (removed, remaining) = partition predicate messages
+       in (remaining, not (null removed))
