@@ -9,10 +9,10 @@ import Sonowz.Core.DB.Field (Uid)
 import Sonowz.Noti.Imports
 
 data NotificationType = Email
-  deriving (Read, Show)
+  deriving stock (Read, Show)
 
 data NotificationBody = HTMLBody Text | TextBody Text
-  deriving (Read, Show)
+  deriving stock (Read, Show)
 
 data Notification = Notification
   { notificationType :: NotificationType,

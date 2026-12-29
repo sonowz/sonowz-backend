@@ -4,7 +4,7 @@ module Sonowz.StockNoti.Notification
   )
 where
 
-import Control.Exception.Safe qualified as E
+import Control.Exception.Safe qualified as Exception
 import Data.Time (Day)
 import Database.PostgreSQL.Simple (Connection)
 import Sonowz.Core.DB.CRUD (CRUDQueries (..))
@@ -23,34 +23,34 @@ import Sonowz.StockNoti.Notification.Types (StockNotificationType (..))
 import Sonowz.StockNoti.Stock.Types (StockSymbol)
 
 createNotification :: (Members DBEffects r, HasCallStack) => StockSymbol -> StockNotificationType -> Day -> Sem r (Maybe Notification)
-createNotification stockSymbol notiType timestamp = withDBConn $ \conn -> do
-  isAlreadyNotified <- checkAndInsertNotiRecord conn stockSymbol notiType timestamp
+createNotification stockSymbol notificationType timestamp = withDBConn $ \connection -> do
+  isAlreadyNotified <- checkAndInsertNotiRecord connection stockSymbol notificationType timestamp
   if isAlreadyNotified
     then do
       logDebug $ show stockSymbol <> " at " <> show timestamp <> " was already notified."
-      return Nothing
+      pure Nothing
     else do
       logInfo $ "Creating notification for " <> show stockSymbol <> " in " <> show timestamp <> "..."
-      maybeCreated <- liftIO $ insertNotification conn (makeNoti stockSymbol notiType timestamp)
+      maybeCreated <- liftIO $ insertNotification connection (makeNotification stockSymbol notificationType timestamp)
       case maybeCreated of
-        Just noti -> return $ Just noti
-        Nothing -> liftIO $ E.throw (DatabaseException "Could not insert notification!")
+        Just notification -> pure $ Just notification
+        Nothing -> liftIO $ Exception.throw (DatabaseException "Could not insert notification!")
 
-makeNoti :: StockSymbol -> StockNotificationType -> Day -> Notification
-makeNoti stockSymbol notiType timestamp = Notification Email title body Nothing
+makeNotification :: StockSymbol -> StockNotificationType -> Day -> Notification
+makeNotification stockSymbol notificationType timestamp = Notification Email title body Nothing
   where
-    title = "[Stock Notification] " <> show stockSymbol <> " " <> msgByNotiType <> "!"
-    msgByNotiType = case notiType of
+    title = "[Stock Notification] " <> show stockSymbol <> " " <> messageByNotificationType <> "!"
+    messageByNotificationType = case notificationType of
       NotiGoldenCross -> "Golden Cross"
       NotiDeadCross -> "Dead Cross"
     body = TextBody $ "Notification timestamp: " <> show timestamp
 
-checkAndInsertNotiRecord :: Members DBEffects r => Connection -> StockSymbol -> StockNotificationType -> Day -> Sem r Bool
-checkAndInsertNotiRecord conn stockSymbol notiType timestamp = do
-  maybeRecord <- liftIO $ findStockNotiRecord conn stockSymbol notiType timestamp
+checkAndInsertNotiRecord :: (Members DBEffects r) => Connection -> StockSymbol -> StockNotificationType -> Day -> Sem r Bool
+checkAndInsertNotiRecord connection stockSymbol notificationType timestamp = do
+  maybeRecord <- liftIO $ findStockNotiRecord connection stockSymbol notificationType timestamp
   case maybeRecord of
-    Just _ -> return True
+    Just _ -> pure True
     Nothing -> do
-      let newRecord = StockNotiRecord' Nothing (show stockSymbol) (show notiType) timestamp :: StockNotiRecordWriteDto
-      liftIO $ stockNotiRecordCRUD.crudCreate conn newRecord
-      return False
+      let newRecord = StockNotiRecord' Nothing (show stockSymbol) (show notificationType) timestamp :: StockNotiRecordWriteDto
+      liftIO $ stockNotiRecordCRUD.crudCreate connection newRecord
+      pure False

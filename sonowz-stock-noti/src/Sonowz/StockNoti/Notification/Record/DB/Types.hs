@@ -1,5 +1,4 @@
 {-# LANGUAGE TemplateHaskell #-}
-{-# LANGUAGE NoStrictData #-}
 
 module Sonowz.StockNoti.Notification.Record.DB.Types where
 
@@ -11,10 +10,10 @@ import Sonowz.Core.DB.Field (EmptyField, Uid)
 import Sonowz.StockNoti.Imports
 
 data StockNotiRecord' c1 c2 c3 c4 = StockNotiRecord'
-  { uid :: c1,
-    stockSymbol :: c2,
-    notificationType :: c3,
-    timestamp :: c4
+  { uid :: ~c1,
+    stockSymbol :: ~c2,
+    notificationType :: ~c3,
+    timestamp :: ~c4
   }
 
 type StockNotiRecordWriteDto = StockNotiRecord' EmptyField Text Text Day

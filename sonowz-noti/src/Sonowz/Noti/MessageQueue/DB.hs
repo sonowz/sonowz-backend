@@ -10,11 +10,11 @@ import Sonowz.Noti.Imports
 import Sonowz.Noti.Notification.DB.Queries (insertNotification, selectOneNotification)
 import Sonowz.Noti.Notification.Types (Notification)
 
-runMQueueDBNoti :: Members DBEffects r => Sem (MessageQueue Notification : r) a -> Sem r a
+runMQueueDBNoti :: (Members DBEffects r) => Sem (MessageQueue Notification : r) a -> Sem r a
 runMQueueDBNoti = interpret $ \case
-  Enqueue noti ->
-    void $
-      maybeToException "enqueue notification" $
-        withDBConn
-          (\conn -> liftIO $ insertNotification conn noti)
+  Enqueue notification ->
+    void
+      $ maybeToException "enqueue notification"
+      $ withDBConn
+        (\connection -> liftIO $ insertNotification connection notification)
   Dequeue -> withDBConn (liftIO . selectOneNotification)

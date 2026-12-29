@@ -7,7 +7,7 @@ module Sonowz.StockNoti.Notification.Record.DB.Queries
 where
 
 import Control.Arrow (returnA)
-import Control.Exception.Safe qualified as E
+import Control.Exception.Safe qualified as Exception
 import Data.Profunctor (rmap)
 import Data.Time (Day)
 import Database.PostgreSQL.Simple (Connection)
@@ -36,7 +36,7 @@ stockNotiRecordTable :: StockNotiRecordTable
 stockNotiRecordTable = table "stock_noti_record" (pStockNotiRecord fields)
   where
     fields =
-        StockNotiRecord'
+      StockNotiRecord'
         { uid = tableField "uid",
           stockSymbol = tableField "stock_symbol",
           notificationType = tableField "noti_type",
@@ -49,27 +49,27 @@ stockNotiRecordCRUD :: CRUDQueries Uid StockNotiRecordWriteDto StockNotiRecord
 stockNotiRecordCRUD = rmap fromDto $ getCRUDQueries stockNotiRecordTable
 
 findStockNotiRecord :: Connection -> StockSymbol -> StockNotificationType -> Day -> IO (Maybe StockNotiRecord)
-findStockNotiRecord conn stockSymbol notiType timestamp = do
-  runSelect conn (qSelectRecordByFields stockNotiRecordTable stockSymbol notiType timestamp) >>= \case
-    [] -> return Nothing
-    [record] -> return . Just . fromDto $ record
-    _ -> E.throw $ DatabaseException "findStockNotiRecord: multiple instance for key"
+findStockNotiRecord connection stockSymbol notificationType timestamp = do
+  runSelect connection (qSelectRecordByFields stockNotiRecordTable stockSymbol notificationType timestamp) >>= \case
+    [] -> pure Nothing
+    [record] -> pure . Just . fromDto $ record
+    _ -> Exception.throw $ DatabaseException "findStockNotiRecord: multiple instance for key"
 
 -- Queries --
 
 qSelectRecordByFields :: StockNotiRecordTable -> StockSymbol -> StockNotificationType -> Day -> Select StockNotiRecordR
-qSelectRecordByFields table _stockSymbol _notiType _timestamp = proc () -> do
+qSelectRecordByFields table stockSymbol notificationType timestamp = proc () -> do
   record <- selectTable table -< ()
-  restrict -< toFields (show @Text _stockSymbol) .== record.stockSymbol
-  restrict -< toFields (show @Text _notiType) .== record.notificationType
-  restrict -< toFields _timestamp .== record.timestamp
+  restrict -< toFields (show @Text stockSymbol) .== record.stockSymbol
+  restrict -< toFields (show @Text notificationType) .== record.notificationType
+  restrict -< toFields timestamp .== record.timestamp
   returnA -< record
 
 -- Private functions --
 
 fromDto :: StockNotiRecordDto -> StockNotiRecord
-fromDto (StockNotiRecord' _ stockSymbol notiType timestamp) =
+fromDto (StockNotiRecord' _ stockSymbol notificationType timestamp) =
   StockNotiRecord
     (Unsafe.read stockSymbol)
-    (Unsafe.read notiType)
+    (Unsafe.read notificationType)
     timestamp

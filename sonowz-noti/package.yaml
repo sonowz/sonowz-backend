@@ -62,7 +62,6 @@ default-extensions:
   - OverloadedStrings
   - ParallelListComp        # New syntax #
   - PartialTypeSignatures   # New syntax #
-  - RecordWildCards         # New syntax #
   - StrictData
   - TypeFamilies
   - ViewPatterns            # New syntax #

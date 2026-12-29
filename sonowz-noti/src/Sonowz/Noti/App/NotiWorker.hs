@@ -19,14 +19,14 @@ import Sonowz.Noti.Notification.Handler.Email (EmailConfig, generateEmailNotific
 import Sonowz.Noti.Notification.Types (Notification (..), NotificationType (..))
 
 runNotiWorker :: (HasCallStack) => Env -> IO Void
-runNotiWorker Env {..} =
+runNotiWorker env =
   (doStreamLoop >> threadDelay (60 * 10 ^ 6))
     & foreverCatch (threadDelay (60 * 10 ^ 6))
     & runMQueueStream notificationHandler
     & runMQueueDBNoti
     & runMQueueVoid
-    & runReader emailConfig
-    & runReader pgConnection
+    & runReader env.emailConfig
+    & runReader env.pgConnection
     & embedToFinal
     & timeToIOFinal
     & resourceToIOFinal
@@ -37,12 +37,12 @@ type HandlerEffects = Reader EmailConfig : Embed IO : DBEffects
 
 notificationHandler ::
   (Members HandlerEffects r, HasCallStack) => StreamHandler r Notification Void
-notificationHandler noti =
+notificationHandler notification =
   HContinue
-    <$ ( case noti.notificationType of
+    <$ ( case notification.notificationType of
            Email -> do
-             let Just uid = noti.uid
-             logInfo $ "Generate email: '" <> noti.title <> "'"
-             generateEmailNotification noti
-             withDBConn (\conn -> liftIO $ deleteNotificationByUid conn uid)
+             let Just uid = notification.uid
+             logInfo $ "Generate email: '" <> notification.title <> "'"
+             generateEmailNotification notification
+             withDBConn (\connection -> liftIO $ deleteNotificationByUid connection uid)
        )

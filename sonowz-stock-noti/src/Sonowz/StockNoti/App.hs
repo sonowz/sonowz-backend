@@ -48,12 +48,12 @@ mainLoop env = do
         goldenCrossTimes = calcGoldenCross smaPeriodShort smaPeriodLong stockTimeSeries
     case nonEmpty deadCrossTimes of
       Nothing -> logDebug $ show stock <> " has no dead cross."
-      Just xs ->
-        let lastDate = utctDay (last xs)
+      Just crossTimes ->
+        let lastDate = utctDay (last crossTimes)
          in void $ createNotification stock NotiDeadCross lastDate
     case nonEmpty goldenCrossTimes of
       Nothing -> logDebug $ show stock <> " has no golden cross."
-      Just xs ->
-        let lastDate = utctDay (last xs)
+      Just crossTimes ->
+        let lastDate = utctDay (last crossTimes)
          in void $ createNotification stock NotiGoldenCross lastDate
   sleep env

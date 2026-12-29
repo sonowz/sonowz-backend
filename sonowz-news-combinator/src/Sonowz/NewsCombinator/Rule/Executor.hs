@@ -1,5 +1,5 @@
 module Sonowz.NewsCombinator.Rule.Executor
-  ( evalNewsScrapRule,
+  ( evaluateNewsScrapRule,
   )
 where
 
@@ -8,11 +8,11 @@ import Sonowz.NewsCombinator.Imports
 import Sonowz.NewsCombinator.News.Types (LlmEvaluationResult (..))
 import Sonowz.NewsCombinator.Rule.Types (ConfidenceLevel (..), NewsScrapRule (..))
 
-evalNewsScrapRule ::
+evaluateNewsScrapRule ::
   (Members (Llm : StdEff) r) =>
   NewsScrapRule ->
   Sem r (Maybe LlmEvaluationResult, NewsScrapRule)
-evalNewsScrapRule rule = do
+evaluateNewsScrapRule rule = do
   let request =
         LlmRequest
           { userPrompt = rule.description,
@@ -20,14 +20,14 @@ evalNewsScrapRule rule = do
             enableSearch = True
           }
 
-  evalResult <- generateStructuredDataWithLlm (Proxy @LlmEvaluationResult) request
-  if evalResult.isMatch
-    then return (Just evalResult, updateRule rule)
-    else return (Nothing, rule)
+  evaluationResult <- generateStructuredDataWithLlm (Proxy @LlmEvaluationResult) request
+  if evaluationResult.isMatch
+    then pure (Just evaluationResult, updateRule rule)
+    else pure (Nothing, rule)
   where
-    updateRule r
-      | r.isOneTimeRule = r {isEnabled = False}
-      | otherwise = r
+    updateRule currentRule
+      | currentRule.isOneTimeRule = currentRule {isEnabled = False}
+      | otherwise = currentRule
 
 buildSystemPrompt :: ConfidenceLevel -> Text
 buildSystemPrompt confidence =

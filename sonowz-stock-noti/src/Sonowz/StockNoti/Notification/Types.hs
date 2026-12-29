@@ -8,11 +8,11 @@ import Data.Time (Day)
 import Sonowz.StockNoti.Imports
 import Sonowz.StockNoti.Stock.Types (StockSymbol)
 
-data StockNotificationType = NotiGoldenCross | NotiDeadCross deriving (Eq, Show, Read)
+data StockNotificationType = NotiGoldenCross | NotiDeadCross deriving stock (Eq, Show, Read)
 
 data StockNotiRecord = StockNotiRecord
   { stockSymbol :: StockSymbol,
     notificationType :: StockNotificationType,
     timestamp :: Day
   }
-  deriving (Show, Generic)
+  deriving stock (Show, Generic)

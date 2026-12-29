@@ -4,7 +4,7 @@ module Sonowz.NewsCombinator.App.Web
 where
 
 import Polysemy.Resource (resourceToIOFinal)
-import Servant
+import Servant (Handler, ServerError, ServerT, hoistServer, serve)
 import Sonowz.Core.DB.Field (Uid (..))
 import Sonowz.Core.DB.Pool (DBEffects)
 import Sonowz.Core.Web.CRUD (CRUDAPI, crudHandlerFromDBQueries)

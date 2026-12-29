@@ -42,15 +42,15 @@ notificationFields =
 
 -- Public Interfaces --
 
-insertNotification :: HasCallStack => Connection -> Notification -> IO (Maybe Notification)
+insertNotification :: (HasCallStack) => Connection -> Notification -> IO (Maybe Notification)
 insertNotification = crudSet.crudCreate
 
-selectOneNotification :: HasCallStack => Connection -> IO (Maybe Notification)
-selectOneNotification conn = withTransaction conn $ listToMaybe <$> (fromDto <<$>> selectResult)
+selectOneNotification :: (HasCallStack) => Connection -> IO (Maybe Notification)
+selectOneNotification connection = withTransaction connection $ listToMaybe <$> (fromDto <<$>> selectResult)
   where
-    selectResult = runSelect conn (qSelectMinNotification notificationTable)
+    selectResult = runSelect connection (qSelectMinNotification notificationTable)
 
-deleteNotificationByUid :: HasCallStack => Connection -> Uid -> IO Bool
+deleteNotificationByUid :: (HasCallStack) => Connection -> Uid -> IO Bool
 deleteNotificationByUid = crudSet.crudDelete
 
 -- Private Functions --
@@ -59,15 +59,16 @@ crudSet :: CRUDQueries Uid Notification Notification
 crudSet = dimap toWriteDto fromDto $ getCRUDQueries notificationTable
 
 fromDto :: NotificationDto -> Notification
-fromDto Notification' {..} = Notification (Unsafe.read _type) title (Unsafe.read body) (Just uid)
+fromDto (Notification' uid typeText title body _) =
+  Notification (Unsafe.read typeText) title (Unsafe.read body) (Just uid)
 
 toWriteDto :: Notification -> NotificationWriteDto
-toWriteDto Notification {..} =
+toWriteDto notification =
   Notification'
     { uid = Nothing,
-      _type = show notificationType,
-      title = title,
-      body = show body,
+      _type = show notification.notificationType,
+      title = notification.title,
+      body = show notification.body,
       createdTime = Nothing
     }
 

@@ -1,7 +1,7 @@
 module Main where
 
 import Data.Version (makeVersion)
-import Database.PostgreSQL.Simple qualified as PGS
+import Database.PostgreSQL.Simple (ConnectInfo)
 import OptEnvConf
 import Sonowz.Core.Config.Common (pPGSConnectInfo)
 import Sonowz.Core.DB.Pool (createConnPool)
@@ -10,7 +10,7 @@ import Sonowz.StockNoti.Env (Env (..))
 import Sonowz.StockNoti.Imports
 import Sonowz.StockNoti.Stock.Types (StockSymbol (..))
 
-data Config = Config [StockSymbol] PGS.ConnectInfo Int
+data Config = Config [StockSymbol] ConnectInfo Int
 
 pWorkerInterval :: Parser Int
 pWorkerInterval =

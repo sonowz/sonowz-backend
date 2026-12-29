@@ -3,7 +3,7 @@ module Sonowz.NewsCombinator.News.Notification
   )
 where
 
-import Control.Exception.Safe qualified as E
+import Control.Exception.Safe qualified as Exception
 import Sonowz.Core.DB.Pool (DBEffects, withDBConn)
 import Sonowz.Core.DB.Utils (DatabaseException (..))
 import Sonowz.NewsCombinator.Imports
@@ -17,24 +17,24 @@ import Sonowz.Noti.Notification.Types
   )
 
 createNotification :: (Members DBEffects r) => NewsScrapRule -> LlmEvaluationResult -> Sem r Notification
-createNotification rule evalResult = withDBConn $ \conn -> do
-  maybeCreated <- liftIO $ insertNotification conn (makeNoti rule evalResult)
+createNotification rule evaluationResult = withDBConn $ \connection -> do
+  maybeCreated <- liftIO $ insertNotification connection (makeNotification rule evaluationResult)
   case maybeCreated of
-    Just noti -> return noti
-    Nothing -> liftIO $ E.throw (DatabaseException "Could not insert notification!")
+    Just notification -> pure notification
+    Nothing -> liftIO $ Exception.throw (DatabaseException "Could not insert notification!")
 
-makeNoti :: NewsScrapRule -> LlmEvaluationResult -> Notification
-makeNoti rule evalResult = Notification Email notiTitle body Nothing
+makeNotification :: NewsScrapRule -> LlmEvaluationResult -> Notification
+makeNotification rule evaluationResult = Notification Email notificationTitle body Nothing
   where
-    notiTitle =
+    notificationTitle =
       if rule.isOneTimeRule
         then "[News Combinator] Match found for: \"" <> rule.description <> "\""
         else "[News Combinator] News update: \"" <> rule.description <> "\""
     body =
-      HTMLBody ("<p>" <> evalResult.summary <> "</p>")
-        <> if null evalResult.matchedArticles
+      HTMLBody ("<p>" <> evaluationResult.summary <> "</p>")
+        <> if null evaluationResult.matchedArticles
           then HTMLBody ""
-          else HTMLBody "<ul>" <> foldMap articleToBody evalResult.matchedArticles <> HTMLBody "</ul>"
+          else HTMLBody "<ul>" <> foldMap articleToBody evaluationResult.matchedArticles <> HTMLBody "</ul>"
     articleToBody :: NewsArticle -> NotificationBody
-    articleToBody NewsArticle {..} =
-      HTMLBody $ "<li><a href=\"" <> link <> "\">" <> title <> "</a> (" <> show publishedAt <> ")</li>"
+    articleToBody article =
+      HTMLBody $ "<li><a href=\"" <> article.link <> "\">" <> article.title <> "</a> (" <> show article.publishedAt <> ")</li>"

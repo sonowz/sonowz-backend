@@ -1,5 +1,4 @@
 {-# LANGUAGE TemplateHaskell #-}
-{-# LANGUAGE NoStrictData #-}
 
 module Sonowz.Noti.Notification.DB.Types where
 
@@ -11,11 +10,11 @@ import Sonowz.Core.DB.Field (EmptyField, Uid)
 import Sonowz.Noti.Imports
 
 data Notification' c1 c2 c3 c4 c5 = Notification'
-  { uid :: c1,
-    _type :: c2,
-    title :: c3,
-    body :: c4,
-    createdTime :: c5
+  { uid :: ~c1,
+    _type :: ~c2,
+    title :: ~c3,
+    body :: ~c4,
+    createdTime :: ~c5
   }
 
 type NotificationWriteDto = Notification' EmptyField Text Text Text EmptyField

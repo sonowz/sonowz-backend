@@ -12,7 +12,7 @@ data TimeSeries value = TimeSeries
   { time :: UTCTime,
     value :: value
   }
-  deriving (Eq, Show)
+  deriving stock (Eq, Show)
 
 calcGoldenCross :: Int -> Int -> StockTimeSeries tu -> [UTCTime]
 calcGoldenCross = calcCross isGoldenCross
@@ -29,10 +29,10 @@ type CrossFunction = (Double, Double) -> (Double, Double) -> Bool
 calcCross :: CrossFunction -> Int -> Int -> StockTimeSeries tu -> [UTCTime]
 calcCross isCross smaPeriodShort smaPeriodLong stockTimeSeries = calcCross' zippedSma
   where
-    closePrices = (\sp -> TimeSeries sp.time sp.close) <$> stockTimeSeries.prices
+    closePrices = (\stockPrice -> TimeSeries stockPrice.time stockPrice.close) <$> stockTimeSeries.prices
     smaShort = calcSMA smaPeriodShort closePrices
     smaLong = calcSMA smaPeriodLong closePrices
-    zippedSma = mapMaybe (\(TimeSeries t l) -> (\ts -> TimeSeries t (ts.value, l)) <$> find (\ts -> ts.time == t) smaShort) smaLong
+    zippedSma = mapMaybe (\(TimeSeries time longValue) -> (\shortValue -> TimeSeries time (shortValue.value, longValue)) <$> find (\shortValue -> shortValue.time == time) smaShort) smaLong
 
     calcCross' :: [TimeSeries (Double, Double)] -> [UTCTime]
     calcCross' [] = []
@@ -43,10 +43,10 @@ calcCross isCross smaPeriodShort smaPeriodLong stockTimeSeries = calcCross' zipp
         else calcCross' (y : xs)
 
 calcSMA :: Int -> [TimeSeries Double] -> [TimeSeries Double]
-calcSMA period prices = snd $ mapAccumL accumFn initWindow prices'
+calcSMA period prices = snd $ mapAccumL accumulate initWindow prices'
   where
-    accumFn :: [TimeSeries Double] -> TimeSeries Double -> ([TimeSeries Double], TimeSeries Double)
-    accumFn window value = (drop 1 newWindow, sma)
+    accumulate :: [TimeSeries Double] -> TimeSeries Double -> ([TimeSeries Double], TimeSeries Double)
+    accumulate window value = (drop 1 newWindow, sma)
       where
         newWindow = window <> [value]
         sma = TimeSeries value.time (sum ((.value) <$> newWindow) / fromIntegral period)

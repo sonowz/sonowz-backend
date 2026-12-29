@@ -11,7 +11,7 @@ import Sonowz.Core.DB.Field (Uid)
 import Sonowz.NewsCombinator.Imports
 
 data ConfidenceLevel = Rumor | Official
-  deriving (Show, Read, Eq, Generic)
+  deriving stock (Show, Read, Eq, Generic)
   deriving anyclass (ToJSON, FromJSON)
 
 data NewsScrapRule = NewsScrapRule
@@ -21,15 +21,25 @@ data NewsScrapRule = NewsScrapRule
     isEnabled :: Bool,
     isOneTimeRule :: Bool
   }
-  deriving (Show, Generic)
+  deriving stock (Show, Generic)
   deriving anyclass (ToJSON, FromJSON)
 
 oneTimeRule :: Text -> ConfidenceLevel -> NewsScrapRule
-oneTimeRule description confidenceLevel = NewsScrapRule {..}
-  where
-    (uid, isEnabled, isOneTimeRule) = (Nothing, True, True)
+oneTimeRule description confidenceLevel =
+  NewsScrapRule
+    { uid = Nothing,
+      description = description,
+      confidenceLevel = confidenceLevel,
+      isEnabled = True,
+      isOneTimeRule = True
+    }
 
 permanentRule :: Text -> ConfidenceLevel -> NewsScrapRule
-permanentRule description confidenceLevel = NewsScrapRule {..}
-  where
-    (uid, isEnabled, isOneTimeRule) = (Nothing, True, False)
+permanentRule description confidenceLevel =
+  NewsScrapRule
+    { uid = Nothing,
+      description = description,
+      confidenceLevel = confidenceLevel,
+      isEnabled = True,
+      isOneTimeRule = False
+    }

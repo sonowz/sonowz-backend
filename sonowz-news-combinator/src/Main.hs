@@ -2,18 +2,18 @@ module Main where
 
 import Control.Concurrent (forkIO)
 import Data.Version (makeVersion)
-import Database.PostgreSQL.Simple qualified as PGS
+import Database.PostgreSQL.Simple (ConnectInfo)
 import OptEnvConf
 import Sonowz.Core.Config.Common (pPGSConnectInfo, pWarpPort)
 import Sonowz.Core.DB.Pool (createConnPool)
-import Sonowz.Core.Imports
 import Sonowz.Core.Llm.Effect (LlmEnv (..))
 import Sonowz.Core.Web.WebAppEnv (WebAppEnv (..), defaultWebAppEnv)
 import Sonowz.NewsCombinator.App.RuleWorker (runRuleWorker)
 import Sonowz.NewsCombinator.App.Web (runServer)
 import Sonowz.NewsCombinator.Env (Env (..))
+import Sonowz.NewsCombinator.Imports
 
-data Config = Config WebAppEnv PGS.ConnectInfo Int LlmEnv
+data Config = Config WebAppEnv ConnectInfo Int LlmEnv
 
 pWorkerInterval :: Parser Int
 pWorkerInterval =
@@ -46,7 +46,7 @@ pLlmEnv = do
         env "GEMINI_MODEL",
         metavar "GEMINI_MODEL"
       ]
-  return LlmEnv {..}
+  pure $ LlmEnv apiKey modelName
 
 pConfig :: Parser Config
 pConfig = Config <$> pWebEnv <*> pPGSConnectInfo <*> pWorkerInterval <*> pLlmEnv

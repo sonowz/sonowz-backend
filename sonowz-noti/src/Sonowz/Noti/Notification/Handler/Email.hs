@@ -18,26 +18,27 @@ data EmailConfig = EmailConfig
 
 generateEmailNotification ::
   forall r.
-  Members '[Reader EmailConfig, Embed IO] r =>
+  (Members '[Reader EmailConfig, Embed IO] r) =>
   Notification ->
   Sem r ()
-generateEmailNotification noti = do
-  config@EmailConfig {..} <- ask
-  liftIO $
-    sendMailWithLoginSTARTTLS'
-      (toString hostname)
-      (fromIntegral port)
-      (toString $ addressEmail email)
-      (toString password)
-      (makeMail config noti)
+generateEmailNotification notification = do
+  config <- ask @EmailConfig
+  liftIO
+    $ sendMailWithLoginSTARTTLS'
+      (toString config.hostname)
+      (fromIntegral config.port)
+      (toString $ addressEmail config.email)
+      (toString config.password)
+      (makeMail config notification)
 
 makeMail :: EmailConfig -> Notification -> Mail
-makeMail EmailConfig {..} Notification {..} = simpleMail from to cc bcc title [bodyPart]
+makeMail emailConfig notification =
+  simpleMail from to cc bcc notification.title [bodyPart]
   where
-    from = email
-    to = [email]
+    from = emailConfig.email
+    to = [emailConfig.email]
     cc = []
     bcc = []
-    bodyPart = case body of
+    bodyPart = case notification.body of
       HTMLBody html -> htmlPart $ fromStrict html
       TextBody text -> plainPart $ fromStrict text

@@ -5,7 +5,7 @@ module Sonowz.NewsCombinator.Rule.DB.Queries
   )
 where
 
-import Control.Exception.Safe qualified as E
+import Control.Exception.Safe qualified as Exception
 import Data.Profunctor (dimap)
 import Database.PostgreSQL.Simple (Connection)
 import Opaleye
@@ -55,29 +55,29 @@ getNewsScrapRules :: Connection -> IO [NewsScrapRule]
 getNewsScrapRules = newsScrapRuleCRUD.crudList
 
 updateNewsScrapRule :: Connection -> NewsScrapRule -> IO ()
-updateNewsScrapRule conn rule =
+updateNewsScrapRule connection rule =
   toDBException =<< do
-    let Just _uid = rule.uid
-    newsScrapRuleCRUD.crudUpdate conn _uid rule
+    let Just ruleUid = rule.uid
+    newsScrapRuleCRUD.crudUpdate connection ruleUid rule
   where
     toDBException :: Maybe a -> IO ()
     toDBException (Just _) = pass
-    toDBException Nothing = E.throw (DatabaseException "Update failed!")
+    toDBException Nothing = Exception.throw (DatabaseException "Update failed!")
 
 -- Private Functions --
 
 fromDto :: NewsScrapRuleDto -> NewsScrapRule
-fromDto NewsScrapRule' {..} =
+fromDto (NewsScrapRule' uid description confidenceLevel isEnabled isOneTimeRule _ _) =
   NewsScrapRule (Just uid) description confidenceLevel isEnabled isOneTimeRule
 
 toWriteDto :: NewsScrapRule -> NewsScrapRuleWriteDto
-toWriteDto NewsScrapRule {..} =
+toWriteDto rule =
   NewsScrapRule'
     { uid = Nothing,
-      description = description,
-      confidenceLevel = confidenceLevel,
-      isEnabled = isEnabled,
-      isOneTimeRule = isOneTimeRule,
+      description = rule.description,
+      confidenceLevel = rule.confidenceLevel,
+      isEnabled = rule.isEnabled,
+      isOneTimeRule = rule.isOneTimeRule,
       createdTime = Nothing,
       updatedTime = Nothing
     }

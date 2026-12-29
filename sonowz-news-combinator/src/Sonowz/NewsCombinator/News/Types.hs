@@ -14,7 +14,7 @@ data NewsArticle = NewsArticle
     link :: Text,
     publishedAt :: UTCTime
   }
-  deriving (Show, Generic)
+  deriving stock (Show, Generic)
   deriving anyclass (ToJSON, FromJSON, ToSchema)
 
 data LlmEvaluationResult = LlmEvaluationResult
@@ -22,5 +22,5 @@ data LlmEvaluationResult = LlmEvaluationResult
     summary :: Text,
     matchedArticles :: [NewsArticle]
   }
-  deriving (Show, Generic)
+  deriving stock (Show, Generic)
   deriving anyclass (ToJSON, FromJSON, ToSchema)

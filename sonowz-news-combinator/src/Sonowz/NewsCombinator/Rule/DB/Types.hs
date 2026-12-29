@@ -1,5 +1,4 @@
 {-# LANGUAGE TemplateHaskell #-}
-{-# LANGUAGE NoStrictData #-}
 
 module Sonowz.NewsCombinator.Rule.DB.Types where
 
@@ -14,15 +13,15 @@ import Sonowz.NewsCombinator.Imports
 import Sonowz.NewsCombinator.Rule.Types (ConfidenceLevel (..))
 
 data NewsScrapRule' c1 c2 c3 c4 c5 c6 c7 = NewsScrapRule'
-  { uid :: c1,
-    description :: c2,
-    confidenceLevel :: c3,
-    isEnabled :: c4,
-    isOneTimeRule :: c5,
-    createdTime :: c6,
-    updatedTime :: c7
+  { uid :: ~c1,
+    description :: ~c2,
+    confidenceLevel :: ~c3,
+    isEnabled :: ~c4,
+    isOneTimeRule :: ~c5,
+    createdTime :: ~c6,
+    updatedTime :: ~c7
   }
-  deriving (Show, Generic)
+  deriving stock (Show, Generic)
 
 type NewsScrapRuleWriteDto = NewsScrapRule' EmptyField Text ConfidenceLevel Bool Bool EmptyField EmptyField
 

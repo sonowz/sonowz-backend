@@ -14,7 +14,7 @@ import Sonowz.NewsCombinator.Env (Env (..))
 import Sonowz.NewsCombinator.Imports
 import Sonowz.NewsCombinator.News.Notification (createNotification)
 import Sonowz.NewsCombinator.Rule.DB.Queries (getNewsScrapRules, updateNewsScrapRule)
-import Sonowz.NewsCombinator.Rule.Executor (evalNewsScrapRule)
+import Sonowz.NewsCombinator.Rule.Executor (evaluateNewsScrapRule)
 import Sonowz.NewsCombinator.Rule.Types (NewsScrapRule (..))
 
 runRuleWorker :: (HasCallStack) => Env -> IO Void
@@ -42,10 +42,10 @@ worker = do
   mapM_
     ( \rule -> runErrorAsLogging @SomeException $ fromExceptionSem $ mapError @LlmException toException $ do
         logDebug ("Evaluate \"" <> rule.description <> "\"...")
-        (evalResult, rule') <- evalNewsScrapRule rule
-        case evalResult of
-          Just res -> logDebug "Match found!" >> void (createNotification rule res)
+        (evaluationResult, updatedRule) <- evaluateNewsScrapRule rule
+        case evaluationResult of
+          Just result -> logDebug "Match found!" >> void (createNotification rule result)
           Nothing -> pass
-        withDBConn (\conn -> liftIO $ updateNewsScrapRule conn rule')
+        withDBConn (\connection -> liftIO $ updateNewsScrapRule connection updatedRule)
     )
     rules

@@ -2,7 +2,7 @@ module Main where
 
 import Control.Concurrent (forkIO)
 import Data.Version (makeVersion)
-import Database.PostgreSQL.Simple qualified as PGS
+import Database.PostgreSQL.Simple (ConnectInfo)
 import Network.Mail.Mime (Address (..))
 import OptEnvConf
 import Sonowz.Core.Config.Common (pPGSConnectInfo, pWarpPort)
@@ -14,7 +14,7 @@ import Sonowz.Noti.Env (Env (..))
 import Sonowz.Noti.Imports
 import Sonowz.Noti.Notification.Handler.Email (EmailConfig (..))
 
-data Config = Config EmailConfig PGS.ConnectInfo WebAppEnv
+data Config = Config EmailConfig ConnectInfo WebAppEnv
 
 pEmailConfig :: Parser EmailConfig
 pEmailConfig = do
@@ -55,7 +55,7 @@ pEmailConfig = do
         metavar "EMAIL_PORT",
         value 587
       ]
-  return EmailConfig {..}
+  pure $ EmailConfig email password hostname port
 
 pWebEnv :: Parser WebAppEnv
 pWebEnv = (\port -> defaultWebAppEnv {eWebPort = port}) <$> pWarpPort

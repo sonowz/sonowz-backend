@@ -5,9 +5,17 @@ module Sonowz.StockNoti.Stock.DataSource.AlphaVantage
   )
 where
 
-import Control.Exception.Safe qualified as E
+import Control.Exception.Safe qualified as Exception
 import Data.Aeson
-import Data.Aeson.Key qualified as A
+  ( FromJSON (..),
+    Key,
+    Object,
+    eitherDecode,
+    withObject,
+    (.:),
+    (.:?),
+  )
+import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap (keys)
 import Data.Aeson.Types (Parser)
 import Data.ByteString (isInfixOf)
@@ -19,7 +27,7 @@ import Sonowz.Core.Http.Effect (Http, HttpException, fetchURL, runHttpIO)
 import Sonowz.StockNoti.Imports
 import Sonowz.StockNoti.Stock.DataSource.Effect (StockDataSource (..))
 import Sonowz.StockNoti.Stock.Types (StockPrice (..), StockSymbol (..), StockTimeSeries (..))
-import URI.ByteString
+import URI.ByteString (Query (..), URIRef (uriQuery))
 import URI.ByteString.QQ (uri)
 
 runStockDataSourceAlphaVantage :: (Members (Embed IO : Error ParseException : StdEff) r) => Sem (StockDataSource : r) a -> Sem r a
@@ -28,11 +36,11 @@ runStockDataSourceAlphaVantage =
     . runHttpIO
     . reinterpret2
       ( \case
-          FetchYearStockPrices _ -> liftIO $ E.throw (NotImplemented "year API does not exist")
+          FetchYearStockPrices _ -> liftIO $ Exception.throw (NotImplemented "year API does not exist")
           FetchMonthStockPrices symbol -> coerce <$> fetchTimeSeries "MONTHLY" symbol
           FetchWeekStockPrices symbol -> coerce <$> fetchTimeSeries "WEEKLY" symbol
           FetchDayStockPrices symbol -> coerce <$> fetchTimeSeries "DAILY" symbol
-          FetchHourStockPrices _ -> liftIO $ E.throw (NotImplemented "hour is not implemented yet")
+          FetchHourStockPrices _ -> liftIO $ Exception.throw (NotImplemented "hour is not implemented yet")
       )
 
 fetchTimeSeries :: (Members (Http : Error ParseException : StdEff) r, HasCallStack) => Text -> StockSymbol -> Sem r (StockTimeSeries tu)
@@ -41,7 +49,7 @@ fetchTimeSeries apiTimeUnit symbol = do
   decoded <- eitherDecode . encodeUtf8 <$> fetchURL url
   timeSeries <- mapToStockTimeSeries <$> handleEither decoded
   logDebug $ "Fetched count: " <> (show . length) timeSeries.prices <> "."
-  return timeSeries
+  pure timeSeries
   where
     url = [uri|https://www.alphavantage.co/query|] {uriQuery = queryParams}
     queryParams =
@@ -56,10 +64,10 @@ fetchTimeSeries apiTimeUnit symbol = do
 -- JSON response parsing --
 
 data APIResponse = APIResponse
-  { meta :: APIResponseMeta,
+  { metadata :: APIResponseMeta,
     timeSeries :: [APIResponseTimeSeries]
   }
-  deriving (Show, Generic)
+  deriving stock (Show, Generic)
 
 data APIResponseMeta = APIResponseMeta
   { information :: Text,
@@ -68,7 +76,7 @@ data APIResponseMeta = APIResponseMeta
     outputSize :: Maybe Text,
     timeZone :: Maybe Text
   }
-  deriving (Show, Generic)
+  deriving stock (Show, Generic)
 
 data APIResponseTimeSeries = APIResponseTimeSeries
   { time :: UTCTime,
@@ -78,21 +86,21 @@ data APIResponseTimeSeries = APIResponseTimeSeries
     close :: Double,
     volume :: Double
   }
-  deriving (Show, Generic)
+  deriving stock (Show, Generic)
 
-deriving instance Generic StockSymbol
+deriving stock instance Generic StockSymbol
 
-deriving newtype instance FromJSON StockSymbol
+deriving via Text instance FromJSON StockSymbol
 
 instance FromJSON APIResponse where
   parseJSON = withObject "APIResponse" $ \obj -> do
-    meta <- obj .: "Meta Data"
-    let maybeKey = find (\k -> "Time Series" `isInfixOf` show k) (keys obj)
+    metadata <- obj .: "Meta Data"
+    let maybeKey = find (\key -> "Time Series" `isInfixOf` show key) (keys obj)
     timeSeriesValue <- case maybeKey of
       Just key -> obj .: key
       Nothing -> fail "Time Series not found"
     timeSeries <- withObject "Time Series Object" parseTimeSeries timeSeriesValue
-    pure $ APIResponse meta timeSeries
+    pure $ APIResponse metadata timeSeries
     where
       parseTimeSeries :: Object -> Parser [APIResponseTimeSeries]
       parseTimeSeries obj = traverse parseTimeSeriesItem (keys obj)
@@ -101,7 +109,7 @@ instance FromJSON APIResponse where
             time <- parseTime timeKey
             ($ time) <$> obj .: timeKey
       parseTime :: Key -> Parser UTCTime
-      parseTime (A.toString -> key) = fromUTCTime <|> fromDay <|> fail key
+      parseTime (Key.toString -> key) = fromUTCTime <|> fromDay <|> fail key
         where
           fromUTCTime = whenNothing (readMaybe @UTCTime key) (fail "")
           fromDay = whenNothing (toUTCTime <$> readMaybe @Day key) (fail "")
@@ -115,7 +123,7 @@ instance FromJSON APIResponseMeta where
     lastRefreshed <- obj .: "3. Last Refreshed"
     outputSize <- obj .:? "4. Output Size"
     timeZone <- obj .:? "5. Time Zone"
-    pure $ APIResponseMeta {..}
+    pure $ APIResponseMeta information stockSymbol lastRefreshed outputSize timeZone
 
 instance FromJSON (UTCTime -> APIResponseTimeSeries) where
   parseJSON = withObject "APIResponseTimeSeries" $ \obj -> do
@@ -124,18 +132,18 @@ instance FromJSON (UTCTime -> APIResponseTimeSeries) where
     low <- obj .: "3. low" >>= readDouble
     close <- obj .: "4. close" >>= readDouble
     volume <- obj .: "5. volume" >>= readDouble
-    pure $ \time -> APIResponseTimeSeries {..}
+    pure $ \time -> APIResponseTimeSeries time open high low close volume
     where
       readDouble :: String -> Parser Double
-      readDouble str = whenNothing (readMaybe str) (fail str)
+      readDouble string = whenNothing (readMaybe string) (fail string)
 
 mapToStockTimeSeries :: APIResponse -> StockTimeSeries tu
-mapToStockTimeSeries (APIResponse meta timeSeries) =
+mapToStockTimeSeries (APIResponse metadata timeSeries) =
   StockTimeSeries
-    { symbol = meta.stockSymbol,
-      name = un meta.stockSymbol,
+    { symbol = metadata.stockSymbol,
+      name = un metadata.stockSymbol,
       prices = mapToTimeSeries <$> timeSeries
     }
 
 mapToTimeSeries :: APIResponseTimeSeries -> StockPrice tu
-mapToTimeSeries (APIResponseTimeSeries {..}) = StockPrice {..}
+mapToTimeSeries (APIResponseTimeSeries time open _ _ close volume) = StockPrice time open close volume
