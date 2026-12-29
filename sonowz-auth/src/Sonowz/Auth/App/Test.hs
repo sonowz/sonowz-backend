@@ -4,7 +4,7 @@ module Sonowz.Auth.App.Test
   )
 where
 
-import Servant
+import Servant (Get, PlainText, ServerError, ServerT, (:<|>) (..), (:>))
 import Sonowz.Auth.Imports
 import Sonowz.Auth.Web.OAuth.Combinators
   ( LoginRedirectURL,
@@ -23,6 +23,6 @@ type TestGetAPI =
            :<|> ("maybe" :> RequireAuthMaybe :> Get '[PlainText] Text)
        )
 
-server :: Members '[Reader LoginRedirectURL, Error ServerError] r => ServerT TestGetAPI (Sem r)
+server :: (Members '[Reader LoginRedirectURL, Error ServerError] r) => ServerT TestGetAPI (Sem r)
 server =
-  (auth301 >=> return . show) :<|> (auth401 >=> return . show) :<|> (authMaybe >=> return . show)
+  (auth301 >=> pure . show) :<|> (auth401 >=> pure . show) :<|> (authMaybe >=> pure . show)

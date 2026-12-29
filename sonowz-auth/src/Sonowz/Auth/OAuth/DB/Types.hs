@@ -1,5 +1,4 @@
 {-# LANGUAGE TemplateHaskell #-}
-{-# LANGUAGE NoStrictData #-}
 
 module Sonowz.Auth.OAuth.DB.Types where
 
@@ -13,13 +12,13 @@ import Sonowz.Core.DB.Field (EmptyField, Uid)
 -- 'uid' must be unique
 -- ('oauthProvider', 'oauthId') must be unique
 data User c1 c2 c3 c4 c5 = User
-  { uid :: c1,
-    oauthProvider :: c2,
-    oauthId :: c3,
-    representation :: c4,
-    createdTime :: c5
+  { uid :: ~c1,
+    oauthProvider :: ~c2,
+    oauthId :: ~c3,
+    representation :: ~c4,
+    createdTime :: ~c5
   }
-  deriving (Show, Read)
+  deriving stock (Show, Read)
 
 type UserInfoWriteDto = User EmptyField Text Text Text EmptyField
 

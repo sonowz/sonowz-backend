@@ -7,11 +7,25 @@ module Sonowz.Auth.Web.OAuth.Login
   )
 where
 
-import Control.Exception.Safe qualified as E
+import Control.Exception.Safe qualified as Exception
 import Network.HTTP.Client (Manager)
-import Network.HTTP.Types qualified as Http
+import Network.HTTP.Types qualified as HTTP
 import Network.OAuth.OAuth2 (ExchangeToken (..))
-import Servant hiding (URI)
+import Servant
+  ( FromHttpApiData,
+    Get,
+    Header,
+    NoContent (..),
+    PlainText,
+    QueryParam',
+    Required,
+    ServerError (errHeaders),
+    ServerT,
+    Strict,
+    err301,
+    getHeaders,
+    (:>),
+  )
 import Servant.Auth.Server (acceptLogin)
 import Sonowz.Auth.Imports
 import Sonowz.Auth.OAuth (FetchOAuthUser (..), OAuthException (..), fetchUserInfoFromExchangeToken)
@@ -30,28 +44,28 @@ type LoginWithOAuth = ReqParam "code" Text :> ReqParam "state" URI :> Get '[Plai
 type ReqParam = QueryParam' '[Required, Strict]
 
 newtype Referer = Referer Text
-  deriving (Show, Eq)
+  deriving stock (Show, Eq)
   deriving (FromHttpApiData) via Text
 
 type GetOAuthRedirectURLHandler =
   forall r.
-  Members '[Reader WebAppEnv, Error ServerError] r =>
+  (Members '[Reader WebAppEnv, Error ServerError] r) =>
   FetchOAuthUser ->
   ServerT GetOAuthRedirectURL (Sem r)
 
 -- Return as 301 response
 getOAuthRedirectURLHandlerRedirect :: GetOAuthRedirectURLHandler
-getOAuthRedirectURLHandlerRedirect fetch referer = do
-  redirectURL <- getOAuthRedirectURLHandler fetch referer
+getOAuthRedirectURLHandlerRedirect fetchOAuthUser referer = do
+  redirectURL <- getOAuthRedirectURLHandler fetchOAuthUser referer
   throw $ err301 {errHeaders = [("Location", serializeURIRef' redirectURL)]}
 
 -- Return URL as response body
 getOAuthRedirectURLHandler :: GetOAuthRedirectURLHandler
-getOAuthRedirectURLHandler FetchOAuthUser {..} referer = do
-  WebAppEnv {..} <- ask
-  let callbackURL = maybe (decodeUtf8 $ serializeURIRef' eWebDomain) show referer
-  let redirectURL = oauthClientURL oauthRegisterURL callbackURL
-  return redirectURL
+getOAuthRedirectURLHandler fetchOAuthUser referer = do
+  webAppEnv <- ask @WebAppEnv
+  let callbackURL = maybe (decodeUtf8 $ serializeURIRef' webAppEnv.eWebDomain) show referer
+  let redirectURL = fetchOAuthUser.oauthClientURL fetchOAuthUser.oauthRegisterURL callbackURL
+  pure redirectURL
 
 type LoginWithOAuthEffects =
   [ Embed IO,
@@ -62,14 +76,15 @@ type LoginWithOAuthEffects =
     <> DBEffects
 
 type LoginWithOAuthHandler =
-  forall r. Members LoginWithOAuthEffects r => FetchOAuthUser -> ServerT LoginWithOAuth (Sem r)
+  forall r. (Members LoginWithOAuthEffects r) => FetchOAuthUser -> ServerT LoginWithOAuth (Sem r)
 
 -- Return as 301 response
 loginWithOAuthHandlerRedirect :: LoginWithOAuthHandler
-loginWithOAuthHandlerRedirect f e r = throw301 =<< loginWithOAuth f e r
+loginWithOAuthHandlerRedirect fetchOAuthUser exchangeToken redirectURL =
+  throw301 =<< loginWithOAuth fetchOAuthUser exchangeToken redirectURL
   where
     throw301 headers = throwS $ err301 {errHeaders = headers}
-    throwS :: Member (Error ServerError) r => ServerError -> Sem r a
+    throwS :: (Member (Error ServerError) r) => ServerError -> Sem r a
     throwS = throw
 
 -- Return URL as response body (not OAuth spec)
@@ -83,20 +98,20 @@ loginWithOAuth ::
   FetchOAuthUser ->
   Text ->
   URI ->
-  Sem r [Http.Header]
-loginWithOAuth fetch exchangeToken redirectURL = do
+  Sem r [HTTP.Header]
+loginWithOAuth fetchOAuthUser exchangeToken redirectURL = do
   tlsManager <- ask
   -- Do HTTP request to auth server
-  oauthUser <- liftIO $ fetchUserInfoFromExchangeToken tlsManager fetch (ExchangeToken exchangeToken)
+  oauthUser <- liftIO $ fetchUserInfoFromExchangeToken tlsManager fetchOAuthUser (ExchangeToken exchangeToken)
   -- Insert to DB if new user, otherwise select from DB
-  user <- withDBConn (\conn -> webLiftIO $ selectOrInsertOAuthUser conn oauthUser)
+  user <- withDBConn (\connection -> webLiftIO $ selectOrInsertOAuthUser connection oauthUser)
   -- Create new JWT
   (cookieSettings, jwtSettings) <- ask
-  mApplyCookies <- liftIO $ acceptLogin cookieSettings jwtSettings user
+  maybeApplyCookies <- liftIO $ acceptLogin cookieSettings jwtSettings user
   cookieHeaders <-
-    getHeaders <$> case mApplyCookies of
-      Nothing -> liftIO $ E.throw $ OAuthException "Unexpected Error"
-      Just applyCookies -> return $ applyCookies NoContent
+    getHeaders <$> case maybeApplyCookies of
+      Nothing -> liftIO $ Exception.throw $ OAuthException "Unexpected Error"
+      Just applyCookies -> pure $ applyCookies NoContent
   let redirectHeader = ("Location", serializeURIRef' redirectURL)
   -- Return SetCookie & Redirect headers
-  return (redirectHeader : cookieHeaders)
+  pure (redirectHeader : cookieHeaders)

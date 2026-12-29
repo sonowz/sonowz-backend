@@ -13,11 +13,11 @@ import Network.OAuth.OAuth2 (AccessToken, OAuth2)
 import Servant.Auth.Server (FromJWT, ToJWT)
 import Sonowz.Auth.Imports
 import Sonowz.Core.DB.Field (Uid)
-import Text.Show qualified as S
+import Text.Show qualified as Show
 import URI.ByteString (URI)
 
 newtype OAuthException = OAuthException Text
-  deriving (Show)
+  deriving stock (Show)
   deriving anyclass (Exception)
 
 data FetchOAuthUser = FetchOAuthUser
@@ -30,12 +30,12 @@ data FetchOAuthUser = FetchOAuthUser
 data OAuthUser = OAuthUser
   { provider :: Text,
     userId :: Text, -- This must be unique within same provider
-    rep :: Text -- This is representation of user
+    representation :: Text -- This is representation of user
   }
-  deriving (Eq)
+  deriving stock (Eq)
 
-instance S.Show OAuthUser where
-  show (OAuthUser _ _ rep) = toString rep
+instance Show.Show OAuthUser where
+  show (OAuthUser _ _ representation) = toString representation
 
 data UserInfo = UserInfo
   { uid :: Uid,
@@ -44,7 +44,7 @@ data UserInfo = UserInfo
     representation :: Text,
     createdTime :: UTCTime
   }
-  deriving (Show, Generic)
+  deriving stock (Show, Generic)
 
 instance ToJSON UserInfo
 

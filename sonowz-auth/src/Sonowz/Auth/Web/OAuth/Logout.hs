@@ -4,7 +4,7 @@ module Sonowz.Auth.Web.OAuth.Logout
   )
 where
 
-import Servant
+import Servant (Header, Headers, NoContent (..), PlainText, Post, ServerT, (:>))
 import Servant.Auth.Server (SetCookie, clearSession)
 import Sonowz.Auth.Imports
 import Sonowz.Auth.Web.OAuth.Combinators (RequireAuth401)
@@ -19,7 +19,7 @@ type LogoutOAuthEffects =
   Reader OAuthEnv
     : DBEffects
 
-logoutOAuthHandler :: forall r. Members LogoutOAuthEffects r => ServerT LogoutOAuth (Sem r)
+logoutOAuthHandler :: forall r. (Members LogoutOAuthEffects r) => ServerT LogoutOAuth (Sem r)
 logoutOAuthHandler _ = do
   (cookieSettings, _) <- ask
-  return $ clearSession cookieSettings NoContent
+  pure $ clearSession cookieSettings NoContent

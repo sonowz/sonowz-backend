@@ -7,7 +7,7 @@ module Sonowz.Auth.Web.OAuth.Types
   )
 where
 
-import Servant hiding (URI)
+import Servant (Context (..))
 import Servant.Auth.Server
   ( CookieSettings (..),
     JWTSettings,
@@ -32,7 +32,7 @@ newtype LoginRedirectURL = LoginRedirectURL URI deriving (Show, Eq) via URI
 generateOAuthEnv :: IO OAuthEnv
 generateOAuthEnv = do
   jwk <- generateKey
-  return
+  pure
     ( defaultCookieSettings
         { cookieSameSite = SameSiteStrict,
           cookieXsrfSetting = Just xsrfSetting

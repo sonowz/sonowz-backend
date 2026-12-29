@@ -7,7 +7,7 @@ module Sonowz.Auth.OAuth.DB.Queries
   )
 where
 
-import Control.Arrow
+import Control.Arrow (returnA)
 import Data.Profunctor (dimap)
 import Database.PostgreSQL.Simple (Connection)
 import Database.PostgreSQL.Simple.Transaction (withTransaction)
@@ -16,7 +16,7 @@ import Sonowz.Auth.Imports hiding (null)
 import Sonowz.Auth.OAuth (OAuthUser (..), UserInfo)
 import Sonowz.Auth.OAuth qualified as OAuth (UserInfo (..))
 import Sonowz.Auth.OAuth.DB.Types
-import Sonowz.Core.DB.CRUD
+import Sonowz.Core.DB.CRUD (CRUDQueries (..), getCRUDQueries)
 import Sonowz.Core.DB.Field (Uid)
 import Sonowz.Core.DB.Utils (maybeToExceptionIO, nullify)
 
@@ -58,19 +58,19 @@ emptyAggUser =
 -- Public Interfaces --
 
 selectOrInsertOAuthUser :: (HasCallStack) => Connection -> OAuthUser -> IO UserInfo
-selectOrInsertOAuthUser conn (oauthToWriteDto -> writeFields) = withTransaction conn $ do
+selectOrInsertOAuthUser connection (oauthToWriteDto -> writeFields) = withTransaction connection $ do
   maybeUserDto <- (<|>) <$> selectResult <*> insertResult
   let maybeUser = fromDto <$> maybeUserDto
   maybeToExceptionIO "Insert/Select userInfo failed" maybeUser
   where
-    selectResult = listToMaybe <$> runSelect conn (qSelectUserByOAuth userTable writeFields)
-    insertResult = listToMaybe <$> runInsert conn (qInsertUser userTable writeFields)
+    selectResult = listToMaybe <$> runSelect connection (qSelectUserByOAuth userTable writeFields)
+    insertResult = listToMaybe <$> runInsert connection (qInsertUser userTable writeFields)
 
 selectUser :: (HasCallStack) => Connection -> Uid -> IO (Maybe UserInfo)
 selectUser = crudSet.crudRead
 
 selectTotalUserCount :: (HasCallStack) => Connection -> IO Int
-selectTotalUserCount conn = toInt <<$>> headOrError =<< runSelect conn (qSelectUserCount userTable)
+selectTotalUserCount connection = toInt <<$>> headOrError =<< runSelect connection (qSelectUserCount userTable)
   where
     headOrError = maybeToExceptionIO "Counting failed" . viaNonEmpty head
     toInt = fromIntegral :: Int64 -> Int
@@ -103,24 +103,31 @@ crudSet :: CRUDQueries Uid UserInfo UserInfo
 crudSet = dimap toWriteDto fromDto $ getCRUDQueries userTable
 
 fromDto :: UserInfoDto -> UserInfo
-fromDto User {..} = OAuth.UserInfo {..}
+fromDto user =
+  OAuth.UserInfo
+    { uid = user.uid,
+      oauthProvider = user.oauthProvider,
+      oauthId = user.oauthId,
+      representation = user.representation,
+      createdTime = user.createdTime
+    }
 
 toWriteDto :: UserInfo -> UserInfoWriteDto
-toWriteDto OAuth.UserInfo {..} =
+toWriteDto userInfo =
   User
     { uid = Nothing,
-      oauthProvider = oauthProvider,
-      oauthId = oauthId,
-      representation = representation,
+      oauthProvider = userInfo.oauthProvider,
+      oauthId = userInfo.oauthId,
+      representation = userInfo.representation,
       createdTime = Nothing
     }
 
 oauthToWriteDto :: OAuthUser -> UserInfoWriteDto
-oauthToWriteDto OAuthUser {..} =
+oauthToWriteDto oauthUser =
   User
     { uid = Nothing,
-      oauthProvider = provider,
-      oauthId = userId,
-      representation = rep,
+      oauthProvider = oauthUser.provider,
+      oauthId = oauthUser.userId,
+      representation = oauthUser.representation,
       createdTime = Nothing
     }

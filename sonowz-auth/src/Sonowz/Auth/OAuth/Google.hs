@@ -27,14 +27,14 @@ data GoogleAppInfo = GoogleAppInfo
   { appId :: Text,
     appSecret :: Text
   }
-  deriving (Eq, Show)
+  deriving stock (Eq, Show)
 
 data GoogleUserInfo = GoogleUserInfo
   { id :: Text,
     email :: Text,
     verifiedEmail :: Bool
   }
-  deriving (Generic, Eq, Show)
+  deriving stock (Generic, Eq, Show)
 
 instance FromJSON GoogleUserInfo where
   parseJSON = genericParseJSON defaultOptions {fieldLabelModifier = camelTo2 '_'}
@@ -42,12 +42,16 @@ instance FromJSON GoogleUserInfo where
 instance ToJSON GoogleUserInfo where
   toJSON = genericToJSON defaultOptions {fieldLabelModifier = camelTo2 '_'}
 
-identifierGoogle = "google" :: Text
+identifierGoogle :: Text
+identifierGoogle = "google"
 
+urlOAuthRedirect :: URI
 urlOAuthRedirect = [uri|https://accounts.google.com/o/oauth2/v2/auth|]
 
+urlOAuthAccessToken :: URI
 urlOAuthAccessToken = [uri|https://oauth2.googleapis.com/token|]
 
+urlGetUserInfo :: URI
 urlGetUserInfo = [uri|https://www.googleapis.com/userinfo/v2/me|]
 
 fetchOAuthUserGoogle :: GoogleAppInfo -> URI -> FetchOAuthUser
@@ -84,11 +88,15 @@ oAuthClientURLGoogle (GoogleAppInfo appId _) redirectURL state = url {uriQuery =
         ]
 
 googleUserToOAuthUser :: GoogleUserInfo -> OAuthUser
-googleUserToOAuthUser GoogleUserInfo {..} =
-  OAuthUser {provider = "Google", userId = id, rep = email}
+googleUserToOAuthUser (GoogleUserInfo googleId email _) =
+  OAuthUser
+    { provider = "Google",
+      userId = googleId,
+      representation = email
+    }
 
 getUserInfoGoogle :: Manager -> AccessToken -> IO (Either Text OAuthUser)
-getUserInfoGoogle m at =
-  runExceptT (authGetJSON m at urlGetUserInfo) >>= \case
-    Left errormsg -> return . Left . decodeUtf8 $ errormsg
-    Right userInfo -> return . Right . googleUserToOAuthUser $ userInfo
+getUserInfoGoogle manager accessToken =
+  runExceptT (authGetJSON manager accessToken urlGetUserInfo) >>= \case
+    Left errorMessage -> pure . Left . decodeUtf8 $ errorMessage
+    Right userInfo -> pure . Right . googleUserToOAuthUser $ userInfo

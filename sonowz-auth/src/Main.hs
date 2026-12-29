@@ -4,7 +4,7 @@ module Main where
 -- This module is not used in production
 
 import Data.Version (makeVersion)
-import Database.PostgreSQL.Simple qualified as PGS
+import Database.PostgreSQL.Simple (ConnectInfo)
 import Network.HTTP.Client.TLS (newTlsManager)
 import Network.Wai.Handler.Warp (Port)
 import OptEnvConf
@@ -20,13 +20,29 @@ import Sonowz.Core.DB.Pool (createConnPool)
 import Sonowz.Core.Web.Warp (runAppWithAccessLog)
 import Sonowz.Core.Web.WebAppEnv (WebAppEnv (..), defaultWebAppEnv)
 
-data Config = Config Port PGS.ConnectInfo GoogleAppInfo
+data Config = Config Port ConnectInfo GoogleAppInfo
 
 pGoogleAppInfo :: Parser GoogleAppInfo
 pGoogleAppInfo = do
-  appId <- setting [help "Google App ID", reader str, long "gappid", option, env "GOOGLE_APP_ID", metavar "GOOGLE_APP_ID"]
-  appSecret <- setting [help "Google App Secret", reader str, long "gappsecret", option, env "GOOGLE_APP_SECRET", metavar "GOOGLE_APP_SECRET"]
-  return GoogleAppInfo {..}
+  appId <-
+    setting
+      [ help "Google App ID",
+        reader str,
+        long "gappid",
+        option,
+        env "GOOGLE_APP_ID",
+        metavar "GOOGLE_APP_ID"
+      ]
+  appSecret <-
+    setting
+      [ help "Google App Secret",
+        reader str,
+        long "gappsecret",
+        option,
+        env "GOOGLE_APP_SECRET",
+        metavar "GOOGLE_APP_SECRET"
+      ]
+  pure $ GoogleAppInfo appId appSecret
 
 pConfig :: Parser Config
 pConfig = Config <$> pWarpPort <*> pPGSConnectInfo <*> pGoogleAppInfo

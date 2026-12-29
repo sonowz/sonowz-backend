@@ -14,7 +14,7 @@ where
 
 import Data.Aeson (FromJSON, ToJSON)
 import Relude.Extra.Newtype (un)
-import Servant
+import Servant (ServerError (errBody, errHeaders), err301, err401)
 import Servant.Auth.Server (Auth, AuthResult (..), Cookie, FromJWT, JWT, ToJWT)
 import Sonowz.Auth.Imports
 import Sonowz.Auth.OAuth.Types (UserInfo)
@@ -37,20 +37,20 @@ auth301 ::
 auth301 authResult = do
   loginRedirectURL <- coerce <$> ask
   authEither
-    (return . un)
+    (pure . un)
     (\a -> throw (err301 {errBody = "Authentication failed with: " <> show a, errHeaders = [("Location", serializeURIRef' loginRedirectURL)]}))
     authResult
 
 auth401 :: (Member (Error ServerError) r) => AuthResult (AuthUserInfo "401") -> Sem r UserInfo
-auth401 = authEither (return . un)
+auth401 = authEither (pure . un)
   $ \a -> throw (err401 {errBody = "Authentication failed with: " <> show a})
 
 authMaybe :: AuthResult (AuthUserInfo "maybe") -> Sem r (Maybe UserInfo)
-authMaybe = return . authMaybe'
+authMaybe = pure . authMaybe'
 
 authMaybe' :: AuthResult (AuthUserInfo "maybe") -> Maybe UserInfo
 authMaybe' = authEither (Just . un) (const Nothing)
 
 authEither :: (a -> c) -> (AuthResult a -> c) -> AuthResult a -> c
-authEither f _ (Authenticated val) = f val
+authEither f _ (Authenticated value) = f value
 authEither _ g auth = g auth

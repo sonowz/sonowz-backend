@@ -5,7 +5,7 @@ module Sonowz.Auth.OAuth
   )
 where
 
-import Control.Exception.Safe qualified as E
+import Control.Exception.Safe qualified as Exception
 import Network.HTTP.Client (Manager)
 import Network.OAuth.OAuth2 (ExchangeToken, OAuth2Token (..), fetchAccessToken)
 import Sonowz.Auth.Imports
@@ -14,10 +14,10 @@ import Sonowz.Auth.OAuth.Types
 
 -- This function throws 'OAuthException'
 fetchUserInfoFromExchangeToken :: Manager -> FetchOAuthUser -> ExchangeToken -> IO OAuthUser
-fetchUserInfoFromExchangeToken tlsManager FetchOAuthUser {..} exchangeToken = do
-  oauthResult <- throwOAuthError =<< runExceptT (fetchAccessToken tlsManager oauthInfo exchangeToken)
+fetchUserInfoFromExchangeToken tlsManager fetchOAuthUser exchangeToken = do
+  oauthResult <- throwOAuthError =<< runExceptT (fetchAccessToken tlsManager fetchOAuthUser.oauthInfo exchangeToken)
   let accessToken' = accessToken oauthResult
-  throwGetUserError =<< getOAuthUser tlsManager accessToken'
+  throwGetUserError =<< fetchOAuthUser.getOAuthUser tlsManager accessToken'
   where
-    throwOAuthError = either (E.throw . OAuthException . show) return
-    throwGetUserError = either (E.throw . OAuthException) return
+    throwOAuthError = either (Exception.throw . OAuthException . show) pure
+    throwGetUserError = either (Exception.throw . OAuthException) pure
